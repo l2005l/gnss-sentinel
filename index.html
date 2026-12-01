@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06070a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>GNSS Sentinel · טלפון</title>
+<style>
+:root{--bg:#06070a;--panel-b:rgba(212,175,106,.18);--gold:#d4af6a;--gold2:#f2d9a0;--txt:#ece8de;--mut:#8c8878;--ok:#52d6a2;--warn:#e8bb4c;--high:#ee8a4f;--crit:#ef5a50;--spoof:#b48cff;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Hebrew',sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;line-height:1.5;
+ padding:max(14px,env(safe-area-inset-top)) 16px max(28px,env(safe-area-inset-bottom));
+ background-image:radial-gradient(700px 400px at 90% -5%,rgba(212,175,106,.12),transparent 60%),linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px);background-size:auto,40px 40px,40px 40px;background-attachment:fixed}
+.num{direction:ltr;unicode-bidi:isolate;display:inline-block;font-family:var(--mono)}
+header{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--panel-b);margin-bottom:14px}
+header svg{width:38px;height:38px}
+h1{font-size:18px;font-weight:800;letter-spacing:.14em;direction:ltr;background:linear-gradient(90deg,var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+header small{display:block;color:var(--mut);font-size:11.5px;margin-top:-3px}
+.sp{flex:1}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mut)}.dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok);animation:p 2s infinite}@keyframes p{50%{opacity:.35}}
+.card{position:relative;background:linear-gradient(160deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border:1px solid var(--panel-b);border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 18px 50px -30px #000}
+.card h2{font-size:11.5px;font-weight:600;letter-spacing:.12em;color:var(--gold);margin-bottom:10px}
+.note{border:1px dashed rgba(232,187,76,.5);background:rgba(232,187,76,.07);color:var(--warn);border-radius:14px;padding:10px 14px;font-size:12.5px;margin-bottom:14px}
+#alarm{display:none;border:1px solid var(--crit);background:rgba(239,90,80,.18);color:#ffb0a9;border-radius:14px;padding:12px 16px;margin-bottom:14px;font-weight:600;animation:bl 1s infinite}
+@keyframes bl{50%{background:rgba(239,90,80,.4)}}
+.hero{text-align:center}
+.gauge{position:relative;width:260px;height:150px;margin:0 auto}
+.gauge svg{width:100%;height:100%}
+.gauge .v{position:absolute;inset:auto 0 8px 0}.gauge .v b{font-size:50px;font-weight:300;font-family:var(--mono);line-height:1}.gauge .v span{display:block;font-size:10px;letter-spacing:.2em;color:var(--mut)}
+.verdict{font-size:26px;font-weight:800;margin-top:6px}
+.verdict.clear{color:var(--ok)}.verdict.degraded{color:var(--warn)}.verdict.jamming{color:var(--crit)}.verdict.spoofing{color:var(--spoof)}.verdict.idle{color:var(--mut)}
+.sum{color:#cfcabb;font-size:13.5px;margin-top:4px;min-height:40px;unicode-bidi:plaintext}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.05);border-radius:14px;padding:10px 12px}
+.kpi label{font-size:11px;color:var(--mut);display:block}.kpi .v{font-size:21px;font-family:var(--mono);direction:ltr;text-align:right;margin-top:1px}.kpi .v small{font-size:11px;color:var(--mut);font-family:system-ui;margin-inline-start:3px}
+.kpi.bad .v{color:var(--crit)}.kpi.warn .v{color:var(--warn)}.kpi.good .v{color:var(--ok)}
+canvas{width:100%;height:150px;display:block}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;font-size:14px;color:var(--txt);cursor:pointer;padding:12px;border-radius:14px;border:1px solid rgba(212,175,106,.4);background:linear-gradient(180deg,rgba(212,175,106,.2),rgba(212,175,106,.06))}
+button.main{grid-column:span 2;font-size:16px;font-weight:700;padding:15px;background:linear-gradient(180deg,rgba(212,175,106,.38),rgba(212,175,106,.12));color:var(--gold2)}
+button.main.stop{border-color:rgba(239,90,80,.6);background:linear-gradient(180deg,rgba(239,90,80,.3),rgba(239,90,80,.08));color:#ffb0a9}
+button.ghost{background:transparent;border-color:var(--panel-b);color:var(--mut)}button.on{border-color:var(--ok);color:var(--ok)}
+.find{display:grid;grid-template-columns:5px 1fr;gap:12px;padding:12px;border-radius:14px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.06);margin-bottom:10px}
+.find .s{border-radius:3px;background:var(--warn)}.find .s.critical{background:var(--crit)}.find .s.high{background:var(--high)}.find.spoofing .s{background:var(--spoof)}
+.find h3{font-size:14.5px}.find p{font-size:12.5px;color:#bdb8a8;margin:2px 0 6px;unicode-bidi:plaintext}.find .m{font-size:11.5px;color:var(--mut)}
+.empty{text-align:center;color:var(--mut);padding:14px;font-size:13px}.empty b{display:block;color:var(--ok);font-size:20px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:12.5px}.row:last-child{border:0}.row .d{color:var(--mut);font-size:11.5px;unicode-bidi:plaintext}
+.tag{font-size:10.5px;padding:1px 8px;border-radius:6px;background:rgba(232,187,76,.18);color:var(--warn);margin-inline-start:6px}.tag.high,.tag.critical{background:rgba(239,90,80,.2);color:#ff9a92}
+footer{text-align:center;color:#5b584d;font-size:11px;margin-top:18px}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 48 48" fill="none"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2d9a0"/><stop offset="1" stop-color="#8a6f3a"/></linearGradient></defs><path d="M24 3 42 10v13c0 11-8 19-18 22C14 42 6 34 6 23V10z" stroke="url(#lg)" stroke-width="1.8"/><circle cx="24" cy="23" r="4" fill="url(#lg)"/><path d="M15 23a9 9 0 0 1 18 0M10 23a14 14 0 0 1 28 0" stroke="url(#lg)" stroke-width="1.4" stroke-linecap="round" opacity=".7"/></svg>
+  <div><h1>GNSS SENTINEL</h1><small>ניטור GPS מהטלפון</small></div>
+  <div class="sp"></div><span class="dot" id="dot"></span>
+</header>
+
+<div class="note" id="secNote" style="display:none"></div>
+<div class="note"><b>מצב טלפון · אינדיקטיבי בלבד.</b> הטלפון לא נותן גישה לתדרים ולכיוון, והמיקום שלו משולב עם Wi-Fi ורשת סלולרית שעלולים להסתיר שיבוש. לזיהוי מלא (תדר, כיוון) השתמשו בגרסת ה-RTL-SDR.</div>
+<div id="alarm"></div>
+
+<section class="card hero">
+  <div class="gauge">
+    <svg viewBox="0 0 240 140"><defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#52d6a2"/><stop offset=".5" stop-color="#e8bb4c"/><stop offset="1" stop-color="#ef5a50"/></linearGradient></defs>
+      <path d="M20 125 A100 100 0 0 1 220 125" stroke="rgba(255,255,255,.07)" stroke-width="12" stroke-linecap="round" fill="none"/>
+      <path id="arc" d="M20 125 A100 100 0 0 1 220 125" stroke="url(#gg)" stroke-width="12" stroke-linecap="round" fill="none" stroke-dasharray="0 400" style="transition:stroke-dasharray 1s"/></svg>
+    <div class="v"><b id="score">0</b><span>רמת איום</span></div>
+  </div>
+  <div class="verdict idle" id="verdict">לא פעיל</div>
+  <div class="sum" id="sum">לחצו "התחל ניטור" ואשרו הרשאת מיקום.</div>
+</section>
+
+<section class="card"><div class="btns">
+  <button class="main" id="bStart">התחל ניטור</button>
+  <button id="bSnd" class="ghost">🔇 צליל + רטט</button>
+  <button id="bWake" class="ghost">☀ מסך דלוק</button>
+  <button id="bCal" class="ghost">כיול מחדש</button>
+  <button id="bExp" class="ghost">ייצוא CSV</button>
+</div></section>
+
+<section class="card"><h2>מדדים</h2><div class="kpis" id="kpis"></div></section>
+<section class="card"><h2>דיוק מיקום לאורך זמן (מ׳)</h2><canvas id="cv"></canvas></section>
+<section class="card"><h2>ממצאים פעילים</h2><div id="active"></div></section>
+<section class="card"><h2>יומן (נשמר בטלפון)</h2><div id="hist"></div><div class="btns" style="margin-top:10px"><button id="bClr" class="ghost" style="grid-column:span 2">נקה יומן</button></div></section>
+<footer>ניטור פסיבי בלבד · הנתונים נשמרים רק בטלפון שלך</footer>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SC={low:20,medium:45,high:70,critical:90},ORD=['low','medium','high','critical'];
+const LS=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},SV=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const fT=t=>new Date(t).toLocaleTimeString('he-IL',{hour12:false}),fD=t=>new Date(t).toLocaleString('he-IL',{hour12:false,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const hav=(a,b,c,d)=>{const r=6371000,p=Math.PI/180,x=Math.sin((c-a)*p/2)**2+Math.cos(a*p)*Math.cos(c*p)*Math.sin((d-b)*p/2)**2;return 2*r*Math.asin(Math.sqrt(x))};
+const med=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[Math.floor(s.length/2)]:0};
+
+let watchId=null,running=false,last=null,prev=null,accHist=[],accBase=null,warm=[],offs=[],offRef=null,lastGood=0,
+    active={},events=LS('events',[]),snd=LS('snd',false),wake=null,verdict={code:'idle',score:0,label:'לא פעיל',sum:''},series=[];
+
+/* ---------- detection ---------- */
+function analyze(p,now){
+  const c=p.coords,F=[],add=(key,cat,sev,title,detail)=>F.push({key,cat,sev,title,detail});
+  const acc=c.accuracy;
+  if(acc<=100){warm.push(acc);if(warm.length>=8&&accBase==null)accBase=med(warm);else if(accBase!=null&&acc<accBase*2)accBase+=0.05*(acc-accBase)}
+  const base=accBase??Math.max(10,med(warm)||10);
+  if(acc>Math.max(3*base,60)){add('acc','jamming',acc>300?'high':'medium','ירידה חדה בדיוק המיקום',
+    `הדיוק ירד ל-${Math.round(acc)} מ׳ (רגיל ~${Math.round(base)} מ׳). ייתכן שיבוש, אבל גם בניין/מנהרה או מעבר למיקום לפי רשת.`)}
+  if(prev&&prev.acc<=100&&acc<=100){
+    const dt=Math.max(.5,(now-prev.t)/1000),d=hav(prev.lat,prev.lon,c.latitude,c.longitude),v=d/dt,rep=c.speed||0;
+    if(d>500&&v>Math.max(80,5*rep+50))add('jump','spoofing',d>5000?'critical':'high','קפיצת מיקום חריגה',
+      `המיקום זז ${(d/1000).toFixed(2)} ק״מ תוך ${dt.toFixed(1)} שניות (מהירות מרומזת ${Math.round(v)} מ/ש) - אופייני להונאה.`);
+    if(c.altitude!=null&&prev.alt!=null&&Math.abs(c.altitude-prev.alt)>300&&dt<10)add('alt','spoofing','medium','קפיצת גובה חריגה',`שינוי גובה ${Math.round(c.altitude-prev.alt)} מ׳ תוך ${dt.toFixed(1)} שניות.`);
+  }
+  const off=p.timestamp-now;offs.push(off);if(offs.length>=8&&offRef==null)offRef=med(offs.slice(0,8));
+  if(offRef!=null&&Math.abs(off-offRef)>2500)add('clock','spoofing','medium','סטיית שעת GPS',`זמן הקביעה של המיקום סוטה ב-${((off-offRef)/1000).toFixed(1)} שניות משעון המכשיר.`);
+  prev={t:now,lat:c.latitude,lon:c.longitude,alt:c.altitude,acc};
+  return F;
+}
+function noFixFindings(now){
+  const F=[];if(lastGood&&now-lastGood>20000){const s=(now-lastGood)/1000;
+    F.push({key:'nofix',cat:'jamming',sev:s>60?'high':'medium',title:'אובדן מיקום',detail:`לא התקבל מיקום תקין ${Math.round(s)} שניות. ייתכן שיבוש - או שאתם במבנה/מנהרה.`})}
+  return F;
+}
+
+/* ---------- findings tracker ---------- */
+function merge(F,now){
+  const seen=new Set();
+  F.forEach(f=>{seen.add(f.key);const a=active[f.key];
+    if(a){Object.assign(a,{detail:f.detail,last:now,hits:a.hits+1,miss:0});if(ORD.indexOf(f.sev)>ORD.indexOf(a.sev))a.sev=f.sev}
+    else{const n={...f,first:now,last:now,hits:1,miss:0,id:now+f.key};active[f.key]=n;events.unshift({id:n.id,key:n.key,cat:n.cat,sev:n.sev,title:n.title,detail:n.detail,first:now,last:now,ended:null});
+      events=events.slice(0,300);SV('events',events);if(['medium','high','critical'].includes(f.sev))alarm(n)}});
+  Object.keys(active).forEach(k=>{if(!seen.has(k)){const a=active[k];if(++a.miss>=3){const e=events.find(x=>x.id===a.id);if(e){e.ended=a.last;e.last=a.last}delete active[k];SV('events',events)}}
+    else{const a=active[k],e=events.find(x=>x.id===a.id);if(e){e.sev=a.sev;e.detail=a.detail;e.last=now}}});
+  SV('events',events);
+}
+function computeVerdict(){
+  const A=Object.values(active);
+  if(!running)return{code:'idle',score:0,label:'לא פעיל',sum:'לחצו "התחל ניטור".'};
+  if(!last)return{code:'idle',score:0,label:'ממתין למיקום',sum:'מחפש מיקום GPS... צאו למקום פתוח.'};
+  if(!A.length)return{code:'clear',score:0,label:'תקין',sum:accBase==null?'מכייל רמת דיוק רגילה...':'לא זוהו סימני שיבוש או הונאה.'};
+  const sc=A.map(a=>SC[a.sev]).sort((a,b)=>b-a),score=Math.min(100,sc[0]+.2*sc.slice(1).reduce((a,b)=>a+b,0));
+  const sp=A.some(a=>a.cat==='spoofing'&&ORD.indexOf(a.sev)>=1),jm=A.some(a=>a.cat==='jamming'&&ORD.indexOf(a.sev)>=1);
+  const code=sp&&jm?'jamming':sp?'spoofing':jm?'jamming':'degraded';
+  return{code,score:Math.round(score),label:sp&&jm?'שיבוש והונאה':sp?'חשד להונאה':jm?'חשד לשיבוש':'ירידה באיכות',sum:A.map(a=>a.title).join(' · ')};
+}
+
+/* ---------- alarm ---------- */
+let actx=null,beepT=null;
+function beep(){if(!snd)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();[0,.28].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.value=d?660:880;o.connect(g);g.connect(actx.destination);const t=actx.currentTime+d;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.24);o.start(t);o.stop(t+.25)});if(navigator.vibrate)navigator.vibrate([200,100,200])}catch(e){}}
+function alarm(f){
+  if(snd)beep();
+  try{if('Notification' in window&&Notification.permission==='granted')new Notification('⚠ '+f.title,{body:f.detail,icon:'icon-192.png',tag:f.key})}catch(e){}
+}
+function alarmUI(){
+  const hot=Object.values(active).filter(a=>ORD.indexOf(a.sev)>=1),el=$('#alarm');
+  el.style.display=hot.length?'block':'none';if(hot.length){el.textContent='⚠ '+verdict.label+' · '+hot[0].title;
+    if(!beepT&&snd)beepT=setInterval(beep,3000)}else if(beepT){clearInterval(beepT);beepT=null}
+}
+
+/* ---------- geolocation ---------- */
+function onPos(p){
+  const now=Date.now();last={t:now,...p.coords.toJSON?.(),lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy,speed:p.coords.speed,alt:p.coords.altitude};
+  lastGood=now;series.push([now,p.coords.accuracy]);series=series.slice(-240);
+  merge(analyze(p,now),now);refresh();
+}
+function onErr(e){
+  const now=Date.now();merge(noFixFindings(now),now);
+  if(e.code===1){running=false;stop();$('#sum').textContent='ההרשאה למיקום נדחתה. אפשרו אותה בהגדרות האתר.'}
+  refresh();
+}
+function start(){
+  if(!navigator.geolocation){$('#sum').textContent='הדפדפן לא תומך במיקום.';return}
+  running=true;watchId=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+  tickT=setInterval(()=>{merge(noFixFindings(Date.now()),Date.now());refresh()},5000);
+  if('Notification' in window&&Notification.permission==='default')Notification.requestPermission();
+  setWake(true);btn();refresh();
+}
+let tickT=null;
+function stop(){running=false;if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;clearInterval(tickT);setWake(false);btn();refresh()}
+async function setWake(on){try{if(on&&'wakeLock' in navigator&&$('#bWake').classList.contains('on')){wake=await navigator.wakeLock.request('screen')}else if(wake){await wake.release();wake=null}}catch(e){}}
+function btn(){const b=$('#bStart');b.textContent=running?'עצור ניטור':'התחל ניטור';b.classList.toggle('stop',running);$('#dot').classList.toggle('on',running)}
+
+/* ---------- render ---------- */
+function refresh(){
+  verdict=computeVerdict();
+  $('#verdict').textContent=verdict.label;$('#verdict').className='verdict '+verdict.code;$('#sum').textContent=verdict.sum;
+  $('#arc').setAttribute('stroke-dasharray',`${Math.PI*100*verdict.score/100} 400`);$('#score').textContent=verdict.score;
+  const k=[],add=(l,v,u,c)=>k.push(`<div class="kpi ${c||''}"><label>${l}</label><div class="v">${v}<small>${u||''}</small></div></div>`);
+  const age=last?Math.round((Date.now()-last.t)/1000):null;
+  add('דיוק',last?Math.round(last.acc):'—','מ׳',last&&accBase&&last.acc>3*accBase?'bad':'');
+  add('דיוק רגיל',accBase?Math.round(accBase):'—','מ׳');
+  add('מהירות',last&&last.speed!=null?(last.speed*3.6).toFixed(0):'—','קמ״ש');
+  add('גובה',last&&last.alt!=null?Math.round(last.alt):'—','מ׳');
+  add('עדכון אחרון',age!=null?age:'—','שנ׳ אחורה',age>20?'bad':age!=null?'good':'');
+  add('סטיית שעה',offRef!=null&&last?(((offs[offs.length-1]-offRef)/1000)).toFixed(1):'—','שנ׳');
+  $('#kpis').innerHTML=k.join('');
+  const A=Object.values(active);
+  $('#active').innerHTML=A.length?A.map(a=>`<div class="find ${a.cat}"><div class="s ${a.sev}"></div><div><h3>${esc(a.title)}</h3><p>${esc(a.detail)}</p><div class="m">מאז ${fT(a.first)} · ${a.hits} זיהויים</div></div></div>`).join(''):`<div class="empty"><b>✓ אין הפרעות פעילות</b>${running?'ממשיך לנטר':'הניטור כבוי'}</div>`;
+  $('#hist').innerHTML=events.length?events.slice(0,40).map(e=>`<div class="row"><div><b>${esc(e.title)}</b><span class="tag ${e.sev}">${e.cat==='spoofing'?'הונאה':'שיבוש'}</span><div class="d">${esc(e.detail)}</div></div><div class="num" style="font-size:11px;color:var(--mut);white-space:nowrap">${fD(e.first)}<br>${e.ended?'הסתיים':'פעיל'}</div></div>`).join(''):'<div class="empty">עדיין אין ממצאים</div>';
+  alarmUI();drawChart();
+}
+function drawChart(){
+  const c=$('#cv'),dpr=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.font='10px monospace';
+  if(series.length<2){x.fillStyle='#8c8878';x.textAlign='center';x.fillText('ממתין לנתונים',w/2,h/2);return}
+  const L=30,T=8,B=16,pw=w-L-4,ph=h-T-B,mx=Math.max(30,...series.map(s=>s[1]))*1.1,t0=series[0][0],t1=series[series.length-1][0];
+  const X=t=>L+(t-t0)/(t1-t0||1)*pw,Y=v=>T+(1-v/mx)*ph;
+  x.strokeStyle='rgba(255,255,255,.06)';x.fillStyle='#8c8878';x.textAlign='right';[0,.5,1].forEach(f=>{const y=T+(1-f)*ph;x.beginPath();x.moveTo(L,y);x.lineTo(w,y);x.stroke();x.fillText(Math.round(mx*f),L-4,y+3)});
+  if(accBase){x.strokeStyle='rgba(82,214,162,.5)';x.setLineDash([4,4]);x.beginPath();x.moveTo(L,Y(accBase));x.lineTo(w,Y(accBase));x.stroke();x.setLineDash([])}
+  const g=x.createLinearGradient(0,T,0,T+ph);g.addColorStop(0,'rgba(212,175,106,.4)');g.addColorStop(1,'rgba(212,175,106,0)');
+  x.beginPath();series.forEach((s,i)=>i?x.lineTo(X(s[0]),Y(s[1])):x.moveTo(X(s[0]),Y(s[1])));x.lineTo(X(t1),T+ph);x.lineTo(X(t0),T+ph);x.fillStyle=g;x.fill();
+  x.beginPath();series.forEach((s,i)=>i?x.lineTo(X(s[0]),Y(s[1])):x.moveTo(X(s[0]),Y(s[1])));x.strokeStyle='#d4af6a';x.lineWidth=1.6;x.stroke();
+}
+
+/* ---------- ui ---------- */
+$('#bStart').onclick=()=>running?stop():start();
+function paintSnd(){$('#bSnd').textContent=(snd?'🔔':'🔇')+' צליל + רטט';$('#bSnd').classList.toggle('on',snd)}
+$('#bSnd').onclick=()=>{snd=!snd;SV('snd',snd);paintSnd();if(snd)beep()};paintSnd();
+$('#bWake').onclick=async()=>{const b=$('#bWake');b.classList.toggle('on');if(b.classList.contains('on'))await setWake(true);else{try{wake&&await wake.release();wake=null}catch(e){}}};
+$('#bCal').onclick=()=>{warm=[];accBase=null;offs=[];offRef=null;prev=null;active={};refresh()};
+$('#bClr').onclick=()=>{if(confirm('למחוק את היומן?')){events=[];SV('events',[]);refresh()}};
+$('#bExp').onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['start','end','category','severity','title','detail'],...events.map(e=>[new Date(e.first).toISOString(),e.ended?new Date(e.ended).toISOString():'',e.cat,e.sev,e.title,e.detail])];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='gnss-phone-log.csv';a.click()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&running&&$('#bWake').classList.contains('on'))setWake(true)});
+if(!window.isSecureContext){const n=$('#secNote');n.style.display='block';n.textContent='הדף לא מוגש ב-HTTPS, ולכן הדפדפן יחסום מיקום והתקנה כאפליקציה.'}
+if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.__test={onPos,analyze};   // for automated tests
+refresh();setInterval(()=>{if(running)refresh()},3000);window.addEventListener('resize',drawChart);
+</script>
+</body>
+</html>
