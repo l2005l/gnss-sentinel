@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#06070a">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="jam.webmanifest">
+<link rel="icon" href="jam-icon-192.png">
+<link rel="apple-touch-icon" href="jam-icon-192.png">
 <title>GNSS Sentinel · טלפון</title>
 <style>
 :root{--bg:#06070a;--panel-b:rgba(212,175,106,.18);--gold:#d4af6a;--gold2:#f2d9a0;--txt:#ece8de;--mut:#8c8878;--ok:#52d6a2;--warn:#e8bb4c;--high:#ee8a4f;--crit:#ef5a50;--spoof:#b48cff;--mono:ui-monospace,Menlo,Consolas,monospace}
@@ -225,7 +225,7 @@ $('#bExp').onclick=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='gnss-phone-log.csv';a.click()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&running&&$('#bWake').classList.contains('on'))setWake(true)});
 if(!window.isSecureContext){const n=$('#secNote');n.style.display='block';n.textContent='הדף לא מוגש ב-HTTPS, ולכן הדפדפן יחסום מיקום והתקנה כאפליקציה.'}
-if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('jam-sw.js').catch(()=>{});
 window.__test={onPos,analyze};   // for automated tests
 refresh();setInterval(()=>{if(running)refresh()},3000);window.addEventListener('resize',drawChart);
 </script>
