@@ -1,7 +1,7 @@
 /* HaniaJam - phone app logic: sensors, analysis (HaniaION-style scoring), deep check, reports. */
 (function () {
   "use strict";
-  const APP_VERSION = "1.2.0"; // bump together with version.json when releasing a web update
+  const APP_VERSION = "1.2.1"; // bump together with version.json when releasing a web update
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const LS = {
@@ -68,9 +68,15 @@
       return out;
     },
     installApk(apk) { return Native.available ? Native.call("installUpdate", new URL(apk.url + "?v=" + apk.versionCode, location.href).href, apk.sha256 || "") : null; },
+    // Reloading alone keeps serving the old files from the browser's HTTP cache (the host allows 10 minutes),
+    // so refresh every file bypassing that cache first, then reload.
     async reloadFresh() {
       try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) { }
-      location.reload();
+      const files = [location.href.split("#")[0], "index.html", "jam-app.js", "jam-ui.js", "jam-report.css", "jam.webmanifest", "jam-sw.js"];
+      await Promise.all(files.map((f) => fetch(f, { cache: "reload" }).catch(() => { })));
+      try { sessionStorage.setItem("jam_reloaded", String(Date.now())); } catch (e) { }
+      // navigate to a new URL of the page: its HTML is fetched fresh and points at the new versioned scripts
+      const u = new URL(location.href); u.searchParams.set("r", Date.now()); location.replace(u.href);
     },
   };
   window.__jamUpdate = (st) => Updates.listeners.forEach((f) => f(st));

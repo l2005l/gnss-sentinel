@@ -260,7 +260,16 @@
     lastCheck = Date.now();
     const u = await Updates.check(), box = $("#upd");
     paintVer(u);
-    if (u.legacy) {
+    let justReloaded = false;
+    try { justReloaded = Date.now() - Number(sessionStorage.getItem("jam_reloaded") || 0) < 90000; } catch (e) { }
+    if (u.webNew) {
+      pendingUpd = { type: "web", u };
+      $("#updTitle").textContent = "🆕 עדכון זמין";
+      $("#updTxt").textContent = justReloaded
+        ? "העדכון עדיין לא נטען. סגרו את האפליקציה לגמרי ופתחו שוב (או: הגדרות ← אפליקציות ← HaniaJam ← אחסון ← ניקוי מטמון)."
+        : "גרסה " + u.webVer + " (אצלך " + APP_VERSION + "). העדכון נטען מיד, בלי הורדה.";
+      $("#updBtn").textContent = "עדכן עכשיו"; $("#updBtn").disabled = false; box.classList.add("on");
+    } else if (u.legacy) {
       pendingUpd = { type: "legacy", u };
       $("#updTitle").textContent = "🆕 גרסה חדשה של האפליקציה: " + u.apk.versionName;
       $("#updTxt").textContent = "הגרסה החדשה יודעת להתעדכן מתוך האפליקציה. זו הפעם האחרונה שצריך להוריד ידנית: פתחו את הקישור ב-Chrome (העתקת הקישור למטה), הורידו והתקינו מעל הקיימת.";
@@ -269,11 +278,6 @@
       pendingUpd = { type: "apk", u };
       $("#updTitle").textContent = "🆕 גרסה חדשה של האפליקציה: " + u.apk.versionName;
       $("#updTxt").textContent = "העדכון יורד ומותקן מתוך האפליקציה, בלי להוריד קובץ ידנית. תתבקשו לאשר פעם אחת.";
-      $("#updBtn").textContent = "עדכן עכשיו"; $("#updBtn").disabled = false; box.classList.add("on");
-    } else if (u.webNew) {
-      pendingUpd = { type: "web", u };
-      $("#updTitle").textContent = "🆕 עדכון זמין";
-      $("#updTxt").textContent = "גרסה " + u.webVer + " (אצלך " + APP_VERSION + "). העדכון נטען מיד, בלי הורדה.";
       $("#updBtn").textContent = "עדכן עכשיו"; $("#updBtn").disabled = false; box.classList.add("on");
     } else if (!$("#updBarBox").classList.contains("on")) { pendingUpd = null; box.classList.remove("on"); }
   }
