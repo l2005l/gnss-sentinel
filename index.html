@@ -28,11 +28,12 @@ header small{display:block;color:var(--mut);font-size:12px;margin-top:-3px}
 .note{border:1px dashed rgba(232,187,76,.45);background:rgba(232,187,76,.06);color:var(--warn);border-radius:14px;padding:10px 14px;font-size:12.5px;margin-bottom:14px}
 #secNote{display:none}
 /* install */
-#install{display:none;margin-bottom:14px;padding:14px 16px;border-radius:18px;border:1px solid rgba(212,175,106,.5);background:linear-gradient(135deg,rgba(212,175,106,.18),rgba(212,175,106,.05));gap:12px;align-items:center}
+#install{display:none;position:relative;margin-bottom:14px;padding:16px;border-radius:20px;border:1px solid rgba(212,175,106,.55);background:linear-gradient(135deg,rgba(212,175,106,.2),rgba(212,175,106,.05));flex-direction:column;gap:8px}
 #install.on{display:flex}
-#install b{display:block;font-size:15px}#install span{font-size:12.5px;color:#cfc8b6}
-#installBtn{flex:none;padding:10px 18px;border-radius:12px;border:1px solid rgba(212,175,106,.7);background:rgba(212,175,106,.3);font-weight:700;color:var(--gold2)}
-#installX{background:none;border:0;color:var(--mut);font-size:18px;flex:none}
+#install b{display:block;font-size:16px}#install span{font-size:12.5px;color:#cfc8b6;line-height:1.6;padding-inline-end:20px}
+#installX{position:absolute;top:8px;inset-inline-end:10px;background:none;border:0;color:var(--mut);font-size:18px}
+.dl{display:block;text-align:center;text-decoration:none;font-size:17px;font-weight:800;padding:14px;border-radius:16px;border:1px solid rgba(212,175,106,.75);background:linear-gradient(180deg,rgba(212,175,106,.5),rgba(212,175,106,.18));color:var(--gold2);box-shadow:0 10px 30px -14px rgba(212,175,106,.7)}
+.dl2{display:none;background:none;border:0;color:var(--gold);font-size:13px;text-decoration:underline;padding:4px}
 /* alarm */
 #alarm{display:none;margin-bottom:14px;padding:12px 16px;border-radius:14px;border:1px solid var(--bad);background:rgba(239,90,80,.2);color:#ffb0a9;font-weight:700;animation:bl 1s infinite;align-items:center;gap:10px}
 #alarm.on{display:flex}#alarm span{flex:1}#alarmX{background:none;border:0;color:#ffb0a9;font-size:18px}
@@ -91,7 +92,13 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
 <div class="note" id="secNote"></div>
 <div class="badge" id="natBadge" style="display:none"></div>
 
-<div id="install"><div style="flex:1"><b>📲 התקינו כאפליקציה</b><span id="installTxt"></span></div><button id="installBtn">התקן</button><button id="installX" aria-label="סגירה">✕</button></div>
+<div id="install">
+  <button id="installX" aria-label="סגירה">✕</button>
+  <b>📲 הורדת האפליקציה</b>
+  <span id="installTxt"></span>
+  <a id="apkBtn" class="dl" href="HaniaJam.apk" download="HaniaJam.apk">⬇ הורדה לטלפון</a>
+  <button id="installBtn" class="dl2">או התקנה כאפליקציית רשת</button>
+</div>
 <div id="alarm"><span>⚠ <b id="alarmTxt"></b></span><button id="alarmX" aria-label="סגירה">✕</button></div>
 
 <main>
@@ -134,6 +141,9 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
     <p>האפליקציה אוספת מדידות מיקום מהטלפון למשך דקה ובודקת סימנים לשיבוש ולהטעיה, בדומה לאפליקציית HaniaION: פער בין מיקום הלוויינים למיקום לפי הרשת, קפיצות מיקום, סטיית שעה, נדידה בזמן שהטלפון נייח, אובדן מיקום וירידה חדה בדיוק. כל סימן מקבל נקודות, ומהן יוצאות שתי ודאויות נפרדות: <b>שיבוש</b> ו<b>הטעיה</b>.</p>
     <h3>מה הטלפון לא יכול לעשות</h3>
     <ul><li>אין גישה לעוצמת האות של כל לוויין (C/N0), ל-AGC ולמסלולי הלוויינים: זה זמין רק באפליקציית אנדרואיד מקורית כמו HaniaION.</li><li>אין תדר, רוחב פס או כיוון של המקור: לזה צריך RTL-SDR ואנטנה כיוונית (דשבורד המחשב).</li><li>מיקום מדומה (Mock) לא ניתן לזיהוי מהדפדפן.</li></ul>
+    <h3>הורדת האפליקציה</h3>
+    <p><a class="dl" href="HaniaJam.apk" download="HaniaJam.apk">⬇ הורדת האפליקציה לאנדרואיד (APK)</a></p>
+    <p>אחרי ההורדה: פתחו את הקובץ מהתראת ההורדות, והתירו התקנה מהדפדפן כשהמערכת מבקשת. אחר כך אשרו מיקום מדויק והתראות.</p>
     <h3>באפליקציית האנדרואיד</h3>
     <p>כשהאפליקציה מותקנת כאפליקציית אנדרואיד (APK), הבדיקה כוללת גם עוצמת כל לוויין (C/N0), הגבר המקלט (AGC), אחידות עוצמות, לוויינים שנעלמים, מיקום רשת אמיתי וזיהוי מיקום מדומה, ומציגה מפת שמיים.</p>
     <h3>איכות הקליטה</h3>

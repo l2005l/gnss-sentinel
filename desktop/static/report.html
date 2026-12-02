@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>דוח בדיקה · GNSS Sentinel</title>
+<link rel="stylesheet" href="/static/report.css">
+<style>
+body{margin:0;background:#06070a;font-family:'Heebo',system-ui,-apple-system,'Segoe UI',sans-serif}
+.page{max-width:980px;margin:0 auto;padding:22px 20px 50px}
+.bar{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-bottom:12px;color:#d4af6a;letter-spacing:.14em;font-weight:700;direction:ltr}
+button{font:inherit;color:#ece8de;cursor:pointer;padding:8px 16px;border-radius:10px;border:1px solid rgba(212,175,106,.4);background:rgba(212,175,106,.12)}
+@media print{body{background:#fff}.bar{display:none}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="bar no-print"><span>GNSS SENTINEL</span><span><button onclick="window.print()">הדפסה / שמירה כ-PDF</button></span></div>
+  <div id="root" style="color:#8c8878">טוען דוח…</div>
+</div>
+<script src="/static/report.js"></script>
+<script>
+const id = new URLSearchParams(location.search).get("id") || "";
+fetch("/api/report" + (id ? "?id=" + encodeURIComponent(id) : ""), { cache: "no-store" })
+  .then((r) => r.json())
+  .then((r) => { if (r.error) throw new Error(r.error); document.title = "דוח בדיקה #" + r.id + " · GNSS Sentinel"; window.renderReport(document.getElementById("root"), r); })
+  .catch(() => { document.getElementById("root").textContent = "הדוח לא נמצא."; });
+</script>
+</body>
+</html>

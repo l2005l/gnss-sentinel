@@ -21,9 +21,13 @@
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   function showInstall() {
     if (standalone() || Native.available || LS.get("installDismissed", 0) > Date.now()) return;
+    const android = /android/i.test(navigator.userAgent);
     $("#install").classList.add("on");
-    $("#installBtn").style.display = deferred ? "" : "none";
-    $("#installTxt").textContent = deferred ? "התקינו את HaniaJam כאפליקציה: פתיחה במסך מלא, התראות, והכול נשמר בטלפון." : isIOS ? "להתקנה: לחצו על כפתור השיתוף ואז 'הוסף למסך הבית'." : "להתקנה: בתפריט הדפדפן (⋮) בחרו 'התקן אפליקציה' או 'הוסף למסך הבית'.";
+    $("#apkBtn").style.display = isIOS ? "none" : "";
+    $("#apkBtn").textContent = android ? "⬇ הורדה לטלפון (APK)" : "⬇ הורדת האפליקציה לאנדרואיד (APK)";
+    $("#installBtn").style.display = deferred ? "inline-block" : "none";
+    $("#installTxt").textContent = isIOS ? "באייפון: לחצו על כפתור השיתוף ואז 'הוסף למסך הבית'."
+      : "לחצו על הכפתור, ואחרי ההורדה פתחו את הקובץ והתירו התקנה. באפליקציה מקבלים גם עוצמת לוויינים והגבר המקלט (AGC).";
   }
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; showInstall(); });
   window.addEventListener("appinstalled", () => { $("#install").classList.remove("on"); deferred = null; });
