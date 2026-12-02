@@ -301,6 +301,34 @@ public class GnssBridge {
         }
     }
 
+    /** Shares a PNG image (base64) through the system share sheet. */
+    @JavascriptInterface
+    public String shareImage(String name, String b64) {
+        if (!trusted) return "forbidden";
+        try {
+            String safe = (name == null ? "image.png" : name).replaceAll("[^A-Za-z0-9._-]", "_");
+            if (!safe.endsWith(".png")) safe += ".png";
+            if (b64 == null || b64.length() > 8_000_000) return "too-big";
+            byte[] data = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            File f = new File(ShareProvider.dir(activity), safe);
+            try (FileOutputStream out = new FileOutputStream(f)) { out.write(data); }
+            final Uri uri = Uri.parse("content://" + ShareProvider.authority(activity) + "/" + safe);
+            final String fname = safe;
+            activity.runOnUiThread(() -> {
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND).setType("image/png");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.setClipData(ClipData.newRawUri(fname, uri));
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    activity.startActivity(Intent.createChooser(send, "HaniaJam"));
+                } catch (Exception ignored) { }
+            });
+            return "ok";
+        } catch (Exception e) {
+            return "error:" + e.getClass().getSimpleName();
+        }
+    }
+
     /** Opens the system print dialog for the current page (print or "Save as PDF"). */
     @JavascriptInterface
     public void printPage(String jobName) {

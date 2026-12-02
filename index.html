@@ -9,7 +9,7 @@
 <link rel="manifest" href="jam.webmanifest">
 <link rel="icon" href="jam-icon-192.png">
 <link rel="apple-touch-icon" href="jam-icon-192.png">
-<link rel="stylesheet" href="jam-report.css?v=1.3.0">
+<link rel="stylesheet" href="jam-report.css?v=1.4.0">
 <title>HaniaJam · בדיקת שיבוש והטעיית GPS</title>
 <style>
 :root{--bg:#06070a;--gold:#d4af6a;--gold2:#f2d9a0;--txt:#ece8de;--mut:#8c8878;--ok:#52d6a2;--warn:#e8bb4c;--bad:#ef5a50;--spoof:#b48cff;--line:rgba(212,175,106,.18)}
@@ -90,6 +90,12 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
 .rp-g small.lbl{font-size:14px;font-weight:700;margin-top:2px}.lbl.ok,.lblw.ok{color:#52d6a2}.lbl.warn,.lblw.warn{color:#e8bb4c}.lbl.bad,.lblw.bad{color:#ef5a50}.lblw{display:block;font-size:12px;font-weight:600;text-align:right;margin-top:1px}
 .sel{width:100%;margin-top:8px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:var(--txt);font:inherit;font-size:13px}
 #toast{position:fixed;inset-inline:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:60;padding:12px 16px;border-radius:14px;background:#1c2028;border:1px solid var(--line);color:var(--txt);font-size:13px;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}#toast.on{opacity:1}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.chipb{padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(0,0,0,.3);font-size:12px;color:var(--mut);cursor:pointer}.chipb.on{color:var(--gold2);border-color:rgba(212,175,106,.6);background:rgba(212,175,106,.14)}
+.sat{display:grid;grid-template-columns:54px 1fr 46px 40px;gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid rgba(255,255,255,.05);font-size:12.5px}.sat .nm{font-family:ui-monospace,monospace;direction:ltr;text-align:left}.sat .nm small{color:var(--mut);font-size:10px;margin-inline-start:3px}
+.sat .bar{height:8px;background:rgba(255,255,255,.07);border-radius:4px;overflow:hidden;direction:ltr}.sat .bar>i{display:block;height:100%;border-radius:4px;transition:width .4s}.sat .cv{font-family:ui-monospace,monospace;direction:ltr;text-align:right}.sat .ex{color:var(--mut);font-size:11px;direction:ltr;text-align:right}.sat.un{opacity:.55}
+#svMap,#liveSky,#miniSky{width:100%;display:block}#svMap{border-radius:14px;background:rgba(0,0,0,.35);border:1px solid var(--line)}
+.svrow{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.06);margin-bottom:6px;font-size:12.5px}.svrow button{padding:5px 10px;border-radius:9px;border:1px solid var(--line);background:rgba(212,175,106,.1);font-size:12px}
+.hero.busy .ring::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(212,175,106,0) 0deg,rgba(212,175,106,0) 300deg,rgba(242,217,160,.55) 358deg,rgba(212,175,106,0) 360deg);animation:sweep 2.2s linear infinite;pointer-events:none}@keyframes sweep{to{transform:rotate(360deg)}}
 .badge{margin-bottom:12px;padding:8px 14px;border-radius:12px;font-size:12.5px;border:1px solid var(--line)}.badge.ok{color:var(--ok);border-color:rgba(82,214,162,.4);background:rgba(82,214,162,.07)}.badge.warn{color:var(--warn);border-color:rgba(232,187,76,.45);background:rgba(232,187,76,.06)}
 </style>
 </head>
@@ -138,9 +144,39 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
     <button class="tgl" id="sndTest">▶ נסו את הצליל</button>
   </div>
 
+  <div class="card" id="homeSky" style="display:none"><h2>שמיים עכשיו</h2><canvas id="miniSky" style="height:210px"></canvas><div class="hint" id="miniTxt" style="text-align:center;margin-top:4px"></div><div style="text-align:center"><button class="link" id="miniOpen">למסך הלוויינים המלא</button></div></div>
+
+  <div class="card">
+    <h2>מצב שמירה (חוסך סוללה)</h2>
+    <div class="sw" id="guardSw"><span class="tg"></span><div><b>בדיקה קצרה כל כמה דקות</b><small>מתריע רק כשמשהו משתנה. בין בדיקות הקליטה כבויה.</small></div></div>
+    <select id="guardInt" class="sel" aria-label="תדירות"><option value="5">כל 5 דקות</option><option value="10" selected>כל 10 דקות</option><option value="30">כל 30 דקות</option></select>
+    <div class="hint" id="guardInfo" style="margin-top:8px"></div>
+  </div>
+
   <div class="card">
     <h2>לתוצאה טובה</h2>
     <ul class="tips"><li>עמדו במקום פתוח עם נוף לשמיים (לא בתוך מבנה).</li><li>השאירו את המסך דלוק ואת האפליקציה פתוחה לאורך הבדיקה.</li><li>אשרו הרשאת מיקום מדויק.</li><li>לדיוק גבוה יותר כדאי להריץ כמה בדיקות באותו מקום.</li></ul>
+  </div>
+</section>
+
+<!-- SATELLITES -->
+<section class="view" id="v-sky">
+  <div class="card" id="skyNA" style="display:none"><h2>לוויינים</h2><p style="font-size:13.5px;color:#cfc8b6;margin-bottom:10px">מסך הלוויינים החי (עוצמה לכל לוויין, מפת שמיים, סקר בהליכה) זמין באפליקציית האנדרואיד, כי הדפדפן לא חושף נתוני לוויינים.</p><a class="dl" href="HaniaJam.apk" download="HaniaJam.apk">⬇ הורדת האפליקציה</a></div>
+  <div id="skyApp">
+    <div class="card">
+      <div class="seg" id="skySeg"><button data-m="sky" class="on">שמיים</button><button data-m="list">רשימה</button><button data-m="survey">סקר בהליכה</button></div>
+      <button class="cta" id="liveBtn">▶ התחל צפייה חיה</button>
+      <div class="hint" id="liveInfo" style="margin-top:8px;text-align:center">מקבל נתוני לוויינים מהמקלט ומעדכן פעם בשנייה. המסך נשאר דלוק בזמן הצפייה.</div>
+    </div>
+    <div class="card" id="pane-sky"><canvas id="liveSky" style="height:330px"></canvas><div class="chips" id="liveChips"></div><div class="rp-kpis" id="liveKpis"></div></div>
+    <div class="card" id="pane-list" style="display:none"><div id="satList"></div></div>
+    <div class="card" id="pane-survey" style="display:none">
+      <div class="hint" style="margin-bottom:8px">צאו להליכה: האפליקציה מציירת כל כמה שניות נקודה צבועה לפי עוצמת האות, ומראה לאיזה כיוון האות מתחזק או נחלש.</div>
+      <button class="cta" id="svBtn">▶ התחל סקר</button>
+      <canvas id="svMap" style="height:300px;margin-top:12px"></canvas>
+      <div id="svText" class="hint" style="margin-top:8px"></div>
+      <div id="svSaved" style="margin-top:12px"></div>
+    </div>
   </div>
 </section>
 
@@ -173,15 +209,18 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
 </section>
 </main>
 
-<nav><button data-tab="home" class="on"><span>🛰</span>בדיקה</button><button data-tab="log"><span>📋</span>יומן</button><button data-tab="help"><span>ℹ️</span>עזרה</button></nav>
+<nav><button data-tab="home" class="on"><span>🛡</span>בדיקה</button><button data-tab="sky"><span>🛰</span>לוויינים</button><button data-tab="log"><span>📋</span>יומן</button><button data-tab="help"><span>ℹ️</span>עזרה</button></nav>
 
 <div id="toast"></div>
 <div id="sheet">
-  <div class="sheet-top"><button id="sheetX">✕ סגירה</button><button id="sheetShare">שיתוף</button><button id="sheetJson">JSON</button><button id="sheetPrint">הדפסה / PDF</button></div>
+  <div class="sheet-top"><button id="sheetX">✕ סגירה</button><button id="sheetShare">שיתוף</button><button id="sheetImg">תמונה</button><button id="sheetJson">JSON</button><button id="sheetPrint">הדפסה / PDF</button></div>
   <div id="sheetBody"></div>
 </div>
 
-<script src="jam-app.js?v=1.3.0"></script>
-<script src="jam-ui.js?v=1.3.0"></script>
+<script src="vendor/satellite.min.js?v=1.4.0"></script>
+<script src="jam-sky.js?v=1.4.0"></script>
+<script src="jam-app.js?v=1.4.0"></script>
+<script src="jam-ui.js?v=1.4.0"></script>
+<script src="jam-live.js?v=1.4.0"></script>
 </body>
 </html>

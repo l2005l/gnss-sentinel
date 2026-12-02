@@ -12,6 +12,7 @@
     $$(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + name));
     $$("nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
     if (name === "log") renderLog();
+    if (name === "sky" && window.JamLive) window.JamLive.show();
     window.scrollTo(0, 0);
   }
   $$("nav button").forEach((b) => (b.onclick = () => tab(b.dataset.tab)));
@@ -102,14 +103,14 @@
     checking = true; setWake(true);
     $("#startBtn").style.display = "none"; $("#cancelBtn").style.display = ""; $("#seg").style.display = "none";
     $("#hero").className = "hero busy"; $("#heroTitle").textContent = "בודק…"; $("#heroSub").textContent = "השאירו את המסך דלוק, ועדיף להישאר במקום פתוח.";
-    C.startCheck(profile, {
+    if (!C.startCheck(profile, {
       progress: (p) => {
         setRing(Math.round(p.fraction * 100), "#d4af6a"); $("#ringPct").textContent = Math.round(p.fraction * 100) + "%"; $("#ringLbl").textContent = Math.max(0, Math.round(p.secs - p.elapsed)) + " שנ׳";
         $("#heroSub").textContent = "מדידות: " + p.samples + (p.acc != null ? " · דיוק נוכחי: " + Math.round(p.acc) + " מ׳" : " · ממתין למיקום…") + (p.errors ? " · שגיאות: " + p.errors : "");
       },
       done: (id, rep) => { endCheck(); paintHero(); if (rep.level === "warn" || rep.level === "high") playAlert(rep.kind || "jam"); else playDone(); openReport(id); },
       cancelled: () => { endCheck(); paintHero(); },
-    });
+    })) { endCheck(); paintHero(); toast("בדיקה כבר רצה"); }
   };
   $("#cancelBtn").onclick = () => C.cancelCheck();
   function endCheck() { checking = false; if (!monitor.on) setWake(false); $("#startBtn").style.display = ""; $("#cancelBtn").style.display = "none"; $("#seg").style.display = ""; }
@@ -192,7 +193,7 @@
     if (r.notes.length) h += `<h3>הערות על איכות הנתונים</h3><ul class="rp-list rp-notes">` + r.notes.map((x) => `<li>${esc(x)}</li>`).join("") + `</ul>`;
     h += `<div class="rp-foot">דוח אינדיקטיבי בלבד, מבוסס על חיישני הטלפון. אין להסתמך עליו כהוכחה.</div></div>`;
     el.innerHTML = h; drawAcc($("#rpCanvas"), s);
-    if (s.sats) { drawSky($("#rpSky"), s.sats.sky); drawSeries($("#rpCn0"), s.sats.series, s.sats.base); }
+    if (s.sats) { drawSky($("#rpSky"), s.sats.sky); drawSeries($("#rpCn0"), s.sats.series, s.sats.base); drawSectors($("#rpSec"), s.sats.sectors); }
   }
   function drawAcc(c, s) {
     const ser = (s.series || []).filter((x) => x[1] != null); if (!c || ser.length < 2) { if (c) c.style.display = "none"; return; }
@@ -213,10 +214,26 @@
     let h = `<h3>לוויינים ועוצמת אות (מהאפליקציה)</h3><div class="rp-kpis">` +
       k("לוויינים (בשימוש/נראים)", `${a.used ?? "—"}/${a.vis ?? "—"}`) + `<div class="rp-kpi"><label>C/N0 חציוני</label><b>${f1(a.cn0_med)} dB-Hz</b><span class="lblw ${lblCls(q.label)}">${esc(q.label)}${q.note ? " · " + esc(q.note) : ""}</span></div>` + k("טווח C/N0", f1(a.cn0_min) + "–" + f1(a.cn0_max)) +
       k("קו בסיס C/N0", a.base ? f1(a.base, 0) : "—") + k("סטיית תקן עוצמות", a.std_med != null ? f1(a.std_med) + " dB" : "—") +
-      k("תדרים", Object.keys(a.bands).length ? Object.entries(a.bands).map(([b, n]) => b + "×" + n).join(" · ") : "—") + k("AGC", agc) + `</div>`;
+      k("תדרים", Object.keys(a.bands).length ? Object.entries(a.bands).map(([b, n]) => b + "×" + n).join(" · ") : "—") + k("AGC", agc) +
+      (a.dop ? `<div class="rp-kpi"><label>גיאומטריה (PDOP)</label><b>${f1(a.dop.pdop)}</b><span class="lblw ${a.dop.pdop < 3 ? "ok" : a.dop.pdop < 5 ? "warn" : "bad"}">${window.JamSky.dopWord(a.dop.pdop)}</span></div>` : "") +
+      (a.expected && a.expected.match_pct != null ? `<div class="rp-kpi"><label>שמיים צפויים (תואם)</label><b>${a.expected.match_pct}%</b><span class="lblw ${a.expected.match_pct >= 85 ? "ok" : "bad"}">${a.expected.checked} בדיקות</span></div>` : "") +
+      (a.place && a.place.base ? `<div class="rp-kpi"><label>הרגיל במקום הזה</label><b>${f1(a.place.base)} dB-Hz</b><span class="lblw">${a.place.n} בדיקות</span></div>` : "") + `</div>`;
     h += `<div class="tw"><table><tr><th>קבוצת לוויינים</th><th>במעקב (ממוצע)</th><th>C/N0 ממוצע</th></tr>` + a.constellations.map((c) => `<tr><td>${esc(c.name)}</td><td>${f1(c.tracked)}</td><td>${f1(c.cn0)}</td></tr>`).join("") + `</table></div>`;
     h += `<div class="rp-grid2" style="margin-top:12px"><div><div class="rp-meta">מפת שמיים (צבע = עוצמה)</div><canvas id="rpSky" style="height:230px"></canvas></div><div><div class="rp-meta">C/N0 ממוצע לאורך הבדיקה</div><canvas id="rpCn0" style="height:230px"></canvas></div></div>`;
+    if (a.sectors) h += `<div class="rp-grid2" style="margin-top:12px"><div><div class="rp-meta">עוצמה לפי כיוון בשמיים (שארית מעבר לגובה)</div><canvas id="rpSec" style="height:230px"></canvas></div><div class="rp-meta" style="padding-top:18px">${a.sectors.worst ? `החלש ביותר: <b>${window.JamSky.compass(a.sectors.worst.center)}</b> (${f1(a.sectors.worst.resid, 0)} dB, ${a.sectors.worst.n} לוויינים). ${a.sectors.worst.kind === "interference" ? "משפיע גם על לוויינים גבוהים: אפשרי מקור הפרעה בכיוון הזה." : "בעיקר לוויינים נמוכים: כנראה חסימה של בניין או נוף."} אינדיקציה בלבד, לא מדידת כיוון.` : "העוצמה אחידה בכל הכיוונים: אין כיוון חריג."}</div></div>`;
     return h;
+  }
+  function drawSectors(c, sec) {
+    if (!c || !sec) return; const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; c.width = w * dpr; c.height = h * dpr;
+    const x = c.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 18, r0 = R * 0.38;
+    x.font = "10px monospace"; x.textAlign = "center"; x.textBaseline = "middle";
+    sec.sectors.forEach((s) => {
+      const a0 = (s.center - 22.5 - 90) * Math.PI / 180, a1 = (s.center + 22.5 - 90) * Math.PI / 180, r = s.resid;
+      const col = s.n < 2 || r == null ? "#3a3830" : r > -2 ? "#52d6a2" : r > -6 ? "#e8bb4c" : "#ef5a50";
+      x.beginPath(); x.arc(cx, cy, R, a0, a1); x.arc(cx, cy, r0, a1, a0, true); x.closePath(); x.fillStyle = col + "55"; x.fill(); x.strokeStyle = col; x.lineWidth = 1.5; x.stroke();
+      const am = s.center * Math.PI / 180, rm = (R + r0) / 2; x.fillStyle = "#ece8de"; x.fillText(s.n >= 2 && r != null ? (r > 0 ? "+" : "") + f1(r, 0) : "–", cx + rm * Math.sin(am), cy - rm * Math.cos(am));
+      x.fillStyle = "#8c8878"; x.fillText(["N", "NE", "E", "SE", "S", "SW", "W", "NW"][s.idx], cx + (R + 10) * Math.sin(am), cy - (R + 10) * Math.cos(am));
+    });
   }
   const cnCol = (v) => (v <= 0 ? "#4a4840" : v < 20 ? "#ef5a50" : v < 30 ? "#e8bb4c" : v < 40 ? "#52d6a2" : "#b48cff");
   function drawSky(c, sats) {
@@ -328,8 +345,10 @@
   setInterval(() => checkUpdates(), 30 * 60 * 1000);
   setTimeout(() => checkUpdates(true), 600);
 
+  if (window.JamSky) { JamSky.load(); setInterval(() => JamSky.load(), 3600e3); }
   paintHero(); paintMon(null);
   if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("jam-sw.js").catch(() => {});
   if (!window.isSecureContext) { const n = $("#secNote"); n.style.display = "block"; n.textContent = "הדף לא מוגש ב-HTTPS: הדפדפן יחסום מיקום והתקנה."; }
+  window.JamUI = { dl, toast, tab, playAlert, alarm, current: () => curReport, runCheck: (p) => { profile = p; $$("#seg button").forEach((x) => x.classList.toggle("on", x.dataset.p === p)); $("#startBtn").click(); } };
   window.__jam = { analyze: C.analyze, tab };
 })();

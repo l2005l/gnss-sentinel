@@ -1,7 +1,7 @@
 /* HaniaJam - phone app logic: sensors, analysis (HaniaION-style scoring), deep check, reports. */
 (function () {
   "use strict";
-  const APP_VERSION = "1.3.0"; // bump together with version.json when releasing a web update
+  const APP_VERSION = "1.4.0"; // bump together with version.json when releasing a web update
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const LS = {
@@ -44,6 +44,7 @@
     has(fn) { return this.available && typeof window.JamAndroid[fn] === "function"; },
     shareText(title, text) { return this.has("shareText") ? (this.call("shareText", title, text), true) : false; },
     shareFile(name, mime, content) { return this.has("shareFile") ? this.call("shareFile", name, mime, content) === "ok" : false; },
+    shareImage(name, b64) { return this.has("shareImage") ? this.call("shareImage", name, b64) === "ok" : false; },
     printPage(job) { return this.has("printPage") ? (this.call("printPage", job), true) : false; },
     speak(text) { if (this.available && typeof window.JamAndroid.speak === "function") this.call("speak", text); },
     keepAwake(on) { if (this.available) this.call("keepScreenOn", !!on); },
@@ -87,14 +88,17 @@
 
   /* ===================================================================== sensors */
   const Sens = {
-    samples: [], nets: [], errs: [], motion: [], nat: [], lastNetT: 0, watchId: null, motionOn: false, listeners: [], motionSupported: false,
-    start() {
+    consumers: new Set(), samples: [], nets: [], errs: [], motion: [], nat: [], lastNetT: 0, watchId: null, motionOn: false, listeners: [], motionSupported: false,
+    start(tag) {
+      this.consumers.add(tag || "x");
       if (Native.available) Native.start();
       if (this.watchId != null) return;
       this.watchId = navigator.geolocation.watchPosition((p) => this.onPos(p), (e) => this.onErr(e), { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
       if (!this.motionOn) { window.addEventListener("devicemotion", this._m = (e) => this.onMotion(e)); this.motionOn = true; }
     },
-    stop() {
+    stop(tag) {
+      this.consumers.delete(tag || "x");
+      if (this.consumers.size) return;
       if (Native.available) Native.stop();
       if (this.watchId != null) navigator.geolocation.clearWatch(this.watchId);
       this.watchId = null;
@@ -240,7 +244,7 @@
     if (!nat) {
       row("spoof", "mock", "אפליקציית מיקום מדומה", "na", Native.available ? "אין עדיין נתוני לוויינים מהאפליקציה" : "דורש את אפליקציית האנדרואיד");
       row("spoof", "sky", "אחידות עוצמות, לוויינים נעלמים", "na", Native.available ? "אין עדיין נתוני לוויינים מהאפליקציה" : "דורש את אפליקציית האנדרואיד");
-    } else row("spoof", "sky", "לוויינים במקום הצפוי בשמיים", "na", "דורש מסלולי לוויינים (אינטרנט)");
+    }
 
     // ================= jamming (indirect, from position quality)
     const gaps = []; let lastT = S[0].t;
@@ -268,7 +272,9 @@
       reasons.push({ id: "indoor", kind: "info", pts: 0, sev: "info", share: 100, event: false, text: `הדיוק נמוך (${Math.round(accMed)} מ׳). כך זה נראה בתוך מבנה או ליד חלון, ולא בהכרח בשיבוש. לתוצאה בטוחה צאו למקום פתוח.` });
 
     // ================= verdict
-    const jam = Math.min(100, reasons.filter((r) => r.kind === "jam").reduce((s, r) => s + r.pts, 0));
+    let jam = Math.min(100, reasons.filter((r) => r.kind === "jam").reduce((s, r) => s + r.pts, 0));
+    const kp = window.JamSky ? window.JamSky.kp() : null;
+    if (kp != null && kp >= 5 && jam > 0) { jam = Math.round(jam * 0.6); reasons.push({ id: "space", kind: "info", pts: 0, sev: "info", share: 100, event: false, text: `Kp ${kp}: יש עכשיו סערה גיאומגנטית. חלק מהירידה בקליטה עשוי לנבוע ממזג אוויר בחלל ולא משיבוש. ציון השיבוש הופחת.` }); }
     const spoof = Math.min(100, reasons.filter((r) => r.kind === "spoof").reduce((s, r) => s + r.pts, 0));
     let level = "ok", kind = null, title = "לא זוהו שיבוש או הטעיה";
     if (spoof >= 35 && jam >= 35) { level = Math.max(spoof, jam) >= 50 ? "high" : "warn"; kind = "both"; title = "חשד לשיבוש ולהטעיה גם יחד"; }
@@ -280,13 +286,14 @@
     else if (reasons.some((r) => r.kind !== "info")) { level = "note"; title = "אין חשד ברור, אך נמצא סימן חריג"; }
     if (n < 8) notes.push("מעט מדידות (" + n + "). כדאי לחזור על הבדיקה במקום פתוח.");
     notes.push(nat ? "הניתוח משלב נתוני לוויינים מהאפליקציה ומיקום הטלפון: אינדיקציה ולא הוכחה. תדר וכיוון המקור אינם זמינים מהטלפון." : "זה ניתוח מהטלפון בלבד: הוא אינדיקציה ולא הוכחה. עוצמת לוויינים, תדר וכיוון המקור זמינים רק באפליקציית האנדרואיד.");
-    const stats = { samples: n, acc_med: accMed, acc_p90: (() => { const a = S.map((s) => s.acc).sort((x, y) => x - y); return a[Math.floor(0.9 * (a.length - 1))]; })(), speed_med: speedMed, alt_med: med(S.map((s) => s.alt)), time_offset_s: off / 1000, net: { evaluated: netEval, bad: netBad, median_km: netMed, samples: N.length }, motion: M, errors: E.length, gaps_s: Math.round(dark), sats: nat, series: S.filter((_, i) => i % Math.max(1, Math.floor(n / 60)) === 0).map((s) => [Math.round((s.t - S[0].t) / 1000), s.acc]) };
+    const stats = { samples: n, acc_med: accMed, acc_p90: (() => { const a = S.map((s) => s.acc).sort((x, y) => x - y); return a[Math.floor(0.9 * (a.length - 1))]; })(), speed_med: speedMed, alt_med: med(S.map((s) => s.alt)), time_offset_s: off / 1000, net: { evaluated: netEval, bad: netBad, median_km: netMed, samples: N.length }, motion: M, errors: E.length, gaps_s: Math.round(dark), kp, sats: nat, series: S.filter((_, i) => i % Math.max(1, Math.floor(n / 60)) === 0).map((s) => [Math.round((s.t - S[0].t) / 1000), s.acc]) };
     reasons.sort((a, b) => (a.kind === "info") - (b.kind === "info") || b.pts - a.pts);
     return finish({ level, kind, title, jam, spoof, samples: n, reasons, rows, notes, stats });
   }
 
   /* HaniaION-style satellite checks, available only inside the Android app. */
   function analyzeNative(G, ctx, add, row) {
+    const reasons_info = (text) => add("info_" + text.length, "info", 0, text, 100);
     const n = G.length, pearson = (xs, ys) => { const mx = mean(xs), my = mean(ys); let a = 0, b = 0, c = 0; for (let i = 0; i < xs.length; i++) { a += (xs[i] - mx) * (ys[i] - my); b += (xs[i] - mx) ** 2; c += (ys[i] - my) ** 2; } return b && c ? a / Math.sqrt(b * c) : 0; };
     const per = G.map((g) => {
       const live = g.sats.filter((x) => x.cn0 > 0), used = live.filter((x) => x.u);
@@ -300,9 +307,11 @@
     const late = med(per.slice(-Math.max(1, Math.floor(n * 0.3))).map((p) => p.mean).filter((x) => x != null));
     const base = ctx.cn0Base || (early != null && early >= 25 ? early : null);
 
+    let dropFired = false;
     // ---- jamming: all signals dropping together
     if (base && cn0Med != null && (ctx.cn0Base ? cn0Med < base - 8 : late != null && late < base - 8)) {
       const d = ctx.cn0Base ? base - cn0Med : base - late;
+      dropFired = true;
       add("cn0drop", "jam", 35, `עוצמת האות של כל הלוויינים ירדה ב-${Math.round(d)} dB בבת אחת.`, 100);
       row("jam", "cn0", "ירידת עוצמת אות (C/N0)", "fail", `${f1(ctx.cn0Base ? cn0Med : late)} מול ${f1(base)} dB-Hz`);
     } else row("jam", "cn0", "ירידת עוצמת אות (C/N0)", base ? "pass" : "na", base ? `${f1(cn0Med)} dB-Hz, קו בסיס ${f1(base)}` : `${f1(cn0Med)} dB-Hz. עוד אין קו בסיס, הוא נלמד מבדיקות תקינות`);
@@ -343,12 +352,81 @@
 
     if (cn0Med != null && cn0Med < 22 && G[n - 1].vis >= 6 && !base) add("indoor", "info", 0, `האות חלש מכל הלוויינים מתחילת הבדיקה (${Math.round(cn0Med)} dB-Hz). כך זה נראה בתוך מבנה או ליד חלון ולא בשיבוש. לתוצאה בטוחה צאו למקום פתוח.`, 100);
 
+    // ---- expected sky: are the reported satellites where the real ones are right now?
+    const Sky = window.JamSky, lastG = G[n - 1];
+    const ref = (lastG.net && lastG.net.lat != null ? lastG.net : lastG.gps) || null; // the network fix is not spoofable from the sky
+    let expStats = null;
+    const SKYROW = "לוויינים במקום הצפוי בשמיים";
+    if (!Sky || !Sky.hasOrbits()) row("spoof", "sky", SKYROW, "na", "אין עדיין נתוני מסלולים (נטענים מהאתר כשיש אינטרנט)");
+    else if (!ref) row("spoof", "sky", SKYROW, "na", "אין מיקום ייחוס");
+    else if ((Sky.ageDays() == null ? 99 : Sky.ageDays()) > 14) row("spoof", "sky", SKYROW, "na", "נתוני המסלולים ישנים (" + Math.round(Sky.ageDays()) + " ימים)");
+    else {
+      const step = Math.max(1, Math.floor(n / 12)), alt = (lastG.gps && lastG.gps.alt) || 0;
+      let evalN = 0, flagged = 0, chkT = 0, belowT = 0, offT = 0, matchT = 0;
+      for (let i = 0; i < n; i += step) {
+        const g = G[i], exp = Sky.expected(ref.lat, ref.lon, alt, new Date(g.t));
+        let chk = 0, below = 0, off = 0, match = 0;
+        for (const s of g.sats) {
+          if (!(s.u && s.cn0 > 0 && s.el > 10)) continue;
+          const e = exp[s.c] && exp[s.c][s.id]; if (!e) continue;
+          chk++;
+          if (e.el < -3) below++; else if (Math.abs(e.el - s.el) > 15 || (s.el > 25 && Sky.angDiff(e.az, s.az) > 30)) off++; else match++;
+        }
+        if (chk >= 4) { evalN++; chkT += chk; belowT += below; offT += off; matchT += match; if (below >= 2 || below + off >= 4) flagged++; }
+      }
+      // high satellites that should be visible but are not tracked at all (partial blocking)
+      const seen = new Set(lastG.sats.filter((x) => x.cn0 > 0).map((x) => x.c + x.id)), expNow = Sky.expected(ref.lat, ref.lon, alt, new Date(lastG.t));
+      const missing = []; for (const c of Object.keys(expNow)) for (const [id, e] of Object.entries(expNow[c])) if (e.el >= 35 && !seen.has(c + id)) missing.push(c + id);
+      expStats = { evaluated: evalN, checked: chkT, match_pct: chkT ? Math.round((100 * matchT) / chkT) : null, below: belowT, off: offT, flagged, missing_high: missing.length, age_days: Math.round(Sky.ageDays() * 10) / 10 };
+      if (evalN < 3) row("spoof", "sky", SKYROW, "na", "מעט לוויינים לבדיקה (נדרשים 4+ עם גובה מעל 10°)");
+      else if (flagged >= Math.max(2, Math.ceil(evalN * 0.2))) {
+        const avgOff = Math.round((belowT + offT) / evalN), avgBelow = Math.round(belowT / evalN);
+        add("sky", "spoof", 35, `בממוצע ${avgOff} לוויינים בכל מדידה נראים במקום שבו הם לא נמצאים עכשיו${avgBelow ? ` (${avgBelow} מהם מתחת לאופק)` : ""}. המקלט "רואה" שמיים שלא קיימים.`, (100 * flagged) / evalN);
+        row("spoof", "sky", SKYROW, "fail", `${expStats.match_pct}% תואמים (${chkT} בדיקות)`);
+      } else row("spoof", "sky", SKYROW, "pass", `${expStats.match_pct}% מהלוויינים במקום הצפוי (${chkT} בדיקות)`);
+      if (missing.length >= 4 && cn0Med != null) reasons_info(`${missing.length} לוויינים גבוהים (מעל 35°) אמורים להיראות עכשיו אבל לא נקלטים כלל. ייתכן חסימה חלקית של השמיים או הפרעה בכיוון מסוים.`);
+    }
+
+    // ---- geometry (DOP)
+    const dops = [], stepD = Math.max(1, Math.floor(n / 10)); for (let i = 0; i < n; i += stepD) { const d = Sky && Sky.dop(G[i].sats); if (d) dops.push(d); }
+    const dopS = dops.length ? { pdop: med(dops.map((d) => d.pdop)), hdop: med(dops.map((d) => d.hdop)) } : null;
+
+    // ---- strength by direction in the sky
+    const sec = Sky ? Sky.sectors(G) : null;
+    if (!sec) row("jam", "sector", "עוצמה לפי כיוון בשמיים", "na", "מעט לוויינים לניתוח");
+    else if (sec.worst) {
+      const w = sec.worst, dir = Sky.compass(w.center);
+      row("jam", "sector", "עוצמה לפי כיוון בשמיים", "warn", `חלשה ב-${f1(-w.resid, 0)} dB בכיוון ${dir}`);
+      reasons_info(`העוצמה נמוכה ב-${f1(-w.resid, 0)} dB בלוויינים שבכיוון ${dir} (${w.n} לוויינים). ${w.kind === "interference" ? "גם לוויינים גבוהים מושפעים, וזה עשוי להצביע על מקור הפרעה בכיוון הזה" : "בעיקר לוויינים נמוכים באופק, וזה בדרך כלל חסימה של בניין או נוף"}. אינדיקציה בלבד.`);
+    } else row("jam", "sector", "עוצמה לפי כיוון בשמיים", "pass", `אחידה בכל הכיוונים (סטיית שארית ${f1(sec.sd, 1)} dB)`);
+
+    // ---- this place's usual strength
+    const pl = lastG.net || lastG.gps; let place = null;
+    if (pl && Sky && cn0Med != null) {
+      const key = Sky.placeKey(pl.lat, pl.lon), pb = Sky.placeGet(key);
+      place = { key, base: pb ? pb.cn0 : null, n: pb ? pb.n : 0 };
+      if (pb && pb.n >= 2 && cn0Med < pb.cn0 - 8) {
+        add("place", "jam", dropFired ? 10 : 30, `העוצמה נמוכה ב-${Math.round(pb.cn0 - cn0Med)} dB ממה שהיא בדרך כלל במקום הזה (${f1(pb.cn0)} dB-Hz, ${pb.n} בדיקות קודמות).`, 100);
+        row("jam", "place", "עוצמה מול הרגיל במקום הזה", "fail", `${f1(cn0Med)} מול ${f1(pb.cn0)} dB-Hz`);
+      } else row("jam", "place", "עוצמה מול הרגיל במקום הזה", pb && pb.n >= 2 ? "pass" : "na", pb && pb.n >= 2 ? `${f1(cn0Med)} מול ${f1(pb.cn0)} dB-Hz רגיל` : "מקום חדש: הרגיל שלו יילמד מבדיקות תקינות");
+    } else row("jam", "place", "עוצמה מול הרגיל במקום הזה", "na", "אין מיקום");
+
+    // ---- dual frequency: spoofers usually transmit L1 only
+    const l5c = G.map((g) => g.sats.filter((x) => x.cn0 > 0 && x.f && x.f < 1300).length), l1u = G.map((g) => g.sats.filter((x) => x.cn0 > 0 && x.f && x.f > 1500 && x.u).length);
+    const l5Max = Math.max(...l5c), early5 = Math.max(...l5c.slice(0, Math.max(1, Math.floor(n * 0.6)))), tail5 = l5c.slice(-3), tail1 = l1u.slice(-3);
+    const l5S = { max: l5Max };
+    if (l5Max < 3) row("spoof", "dual", "השוואת L1 מול L5", "na", "המכשיר לא מדווח L5 (או אין לוויינים עם L5 כרגע)");
+    else if (early5 >= 3 && tail5.length === 3 && tail5.every((c) => c === 0) && tail1.every((c) => c >= 6)) {
+      add("dual", "spoof", 20, "אותות L5 נעלמו פתאום בזמן ש-L1 ממשיך להיקלט. משדרי הטעיה בדרך כלל משדרים רק L1.", 100);
+      row("spoof", "dual", "השוואת L1 מול L5", "fail", `L5 ירד מ-${early5} ל-0`);
+    } else row("spoof", "dual", "השוואת L1 מול L5", "pass", `L5: עד ${l5Max} לוויינים, יציב`);
+
     // ---- statistics for the report
     const last = G[n - 1], cons = {};
     G.forEach((g) => { const by = {}; g.sats.forEach((x) => { (by[x.c] = by[x.c] || []).push(x.cn0); }); Object.entries(by).forEach(([c, v]) => { const live = v.filter((y) => y > 0); (cons[c] = cons[c] || []).push([live.length, live.length ? mean(live) : null]); }); });
     const bands = {}; last.sats.forEach((x) => { if (x.cn0 > 0 && x.f) { const b = x.f > 1500 ? "L1" : x.f > 1200 ? "L2" : "L5"; bands[b] = (bands[b] || 0) + 1; } });
     return {
-      samples: n, vis: med(per.map((p) => p.vis)), used: med(per.map((p) => p.usedN)), cn0_med: cn0Med, cn0_min: Math.min(...means), cn0_max: Math.max(...means), base, bands,
+      expected: expStats, dop: dopS, sectors: sec, place, l5: l5S, samples: n, vis: med(per.map((p) => p.vis)), used: med(per.map((p) => p.usedN)), cn0_med: cn0Med, cn0_min: Math.min(...means), cn0_max: Math.max(...means), base, bands,
       std_med: med(per.map((p) => p.std).filter((x) => x != null)), agc: agcSummary, agc_info: keys.length ? (keys.every((k) => sd(ser[k]) < 0.05) ? "constant" : "ok") : "none",
       constellations: Object.entries(cons).map(([c, v]) => ({ name: c, tracked: mean(v.map((x) => x[0])), cn0: mean(v.map((x) => x[1]).filter((x) => x != null)) })).sort((a, b) => b.tracked - a.tracked),
       sky: last.sats.map((x) => ({ c: x.c, id: x.id, cn0: x.cn0, el: x.el, az: x.az, u: x.u })),
@@ -392,12 +470,13 @@
     save(rep) { const l = this.list(); rep.id = (l[0] ? l[0].id : 0) + 1; l.unshift(rep); LS.set("reports", l.slice(0, 30)); return rep.id; },
     get(id) { return this.list().find((r) => String(r.id) === String(id)); },
   };
-  function startCheck(profile, hooks) {
-    if (check) return;
-    const secs = profile === "quick" ? 20 : 60;
-    Sens.start();
+  function startCheck(profile, hooks, opts) {
+    if (check && check.silent && !(opts && opts.silent)) cancelCheck(); // a manual check takes over from a background guard check
+    if (check) return false;
+    const secs = profile === "quick" ? 20 : 60, tag = (opts && opts.tag) || "check";
+    Sens.start(tag);
     const t0 = Date.now();
-    check = { t0, secs, profile, hooks, timer: null, netTimers: [] };
+    check = { t0, secs, profile, hooks, timer: null, netTimers: [], silent: !!(opts && opts.silent), tag };
     const nets = profile === "quick" ? [2500, 11000] : [3000, 15000, 30000, 45000];
     nets.forEach((ms) => check.netTimers.push(setTimeout(() => Sens.getNet(), ms)));
     check.timer = setInterval(() => {
@@ -406,17 +485,18 @@
       hooks.progress({ fraction: Math.min(1, el / secs), elapsed: el, secs, samples: w.S.length, acc: w.S.length ? w.S[w.S.length - 1].acc : null, errors: w.E.length });
       if (el >= secs) finishCheck();
     }, 300);
+    return true;
   }
   function cancelCheck() {
     if (!check) return;
     clearInterval(check.timer); check.netTimers.forEach(clearTimeout);
-    const h = check.hooks; check = null; if (!monitor.on) Sens.stop(); h.cancelled();
+    const h = check.hooks, tg = check.tag; check = null; Sens.stop(tg); h.cancelled();
   }
   function finishCheck() {
     const c = check; clearInterval(c.timer); c.netTimers.forEach(clearTimeout); check = null;
     const w = Sens.window(c.t0), endT = Date.now();
     const res = analyze(w, { secs: c.secs, endT, accBase: LS.get("accBase", null), cn0Base: LS.get("cn0Base", null) });
-    if (!monitor.on) Sens.stop();
+    Sens.stop(c.tag);
     const prev = Reports.list()[0];
     const rep = Object.assign(res, { kind_src: "phone", ts_end: endT, duration_s: Math.round((endT - c.t0) / 1000), profile: c.profile, profile_label: c.profile === "quick" ? "בדיקה מהירה" : "בדיקה מעמיקה" });
     rep.summary = summary(rep); rep.recommendations = recommendations(rep);
@@ -424,6 +504,8 @@
     if (res.level === "ok" && res.stats.acc_med != null && res.stats.acc_med < 60) { const b = LS.get("accBase", null); LS.set("accBase", b ? Math.round((b * 0.7 + res.stats.acc_med * 0.3) * 10) / 10 : Math.round(res.stats.acc_med * 10) / 10); }
     const cn = res.stats.sats && res.stats.sats.cn0_med;
     if (res.level === "ok" && cn >= 25) { const b = LS.get("cn0Base", null); LS.set("cn0Base", b ? Math.round((b * 0.7 + cn * 0.3) * 10) / 10 : Math.round(cn * 10) / 10); }
+    if (res.level === "ok" && res.stats.sats && res.stats.sats.place && cn != null && window.JamSky) window.JamSky.placeUpdate(res.stats.sats.place.key, cn);
+    if (c.silent && ["ok", "weak", "note"].includes(res.level)) { c.hooks.done(null, rep); return; }
     const id = Reports.save(rep);
     c.hooks.done(id, rep);
   }
@@ -433,11 +515,11 @@
     on: false, timer: null, last: null, startedAt: 0, lastNet: 0, lastLogged: {},
     start(hooks) {
       if (this.on) return; this.on = true; this.startedAt = Date.now(); this.hooks = hooks;
-      Sens.start(); Sens.getNet(); this.lastNet = Date.now();
+      Sens.start("monitor"); Sens.getNet(); this.lastNet = Date.now();
       this.timer = setInterval(() => this.tick(), 4000);
       hooks.tick(null);
     },
-    stop() { if (!this.on) return; this.on = false; clearInterval(this.timer); if (!check) Sens.stop(); this.hooks.tick(null, true); },
+    stop() { if (!this.on) return; this.on = false; clearInterval(this.timer); Sens.stop("monitor"); this.hooks.tick(null, true); },
     tick() {
       if (Date.now() - this.lastNet > 25000) { Sens.getNet(); this.lastNet = Date.now(); }
       const secs = 40, endT = Date.now(), w = Sens.window(endT - secs * 1000);

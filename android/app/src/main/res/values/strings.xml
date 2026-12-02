@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">HaniaJam</string>
+    <string name="tile_label">בדיקה מהירה</string>
+    <string name="sc_quick">בדיקה מהירה</string>
+    <string name="sc_deep">בדיקה מעמיקה</string>
 </resources>

@@ -52,6 +52,7 @@ public class ShareProvider extends ContentProvider {
         String n = String.valueOf(uri.getLastPathSegment()).toLowerCase();
         if (n.endsWith(".json")) return "application/json";
         if (n.endsWith(".csv")) return "text/csv";
+        if (n.endsWith(".png")) return "image/png";
         return "application/octet-stream";
     }
 

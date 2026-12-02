@@ -36,9 +36,28 @@ public class MainActivity extends Activity {
         return u != null && "https".equals(u.getScheme()) && BuildConfig.ALLOWED_HOST.equalsIgnoreCase(u.getHost());
     }
 
+    private String pendingAction;
+
+    private void readAction(Intent i) {
+        if (i != null && i.getStringExtra("jam_action") != null) { pendingAction = i.getStringExtra("jam_action"); i.removeExtra("jam_action"); }
+    }
+
+    private void runPendingAction() {
+        if (pendingAction == null) return;
+        final String a = pendingAction.replaceAll("[^a-z]", ""); pendingAction = null;
+        web.postDelayed(() -> web.evaluateJavascript("window.__jamAction&&window.__jamAction('" + a + "')", null), 1200);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent); setIntent(intent); readAction(intent);
+        if (web != null && web.getProgress() == 100) runPendingAction();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        readAction(getIntent());
         getWindow().setStatusBarColor(Color.parseColor("#06070A"));
         getWindow().setNavigationBarColor(Color.parseColor("#06070A"));
 
@@ -88,6 +107,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageFinished(WebView v, String url) {
                 bridge.setTrusted(isTrusted(Uri.parse(url)));
+                if (isTrusted(Uri.parse(url))) runPendingAction();
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) {

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="quick" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_quick" android:shortcutLongLabel="@string/sc_quick">
+        <intent android:action="android.intent.action.MAIN" android:targetPackage="com.hania360.sentinel" android:targetClass="com.hania360.sentinel.MainActivity">
+            <extra android:name="jam_action" android:value="quick" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="deep" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_deep" android:shortcutLongLabel="@string/sc_deep">
+        <intent android:action="android.intent.action.MAIN" android:targetPackage="com.hania360.sentinel" android:targetClass="com.hania360.sentinel.MainActivity">
+            <extra android:name="jam_action" android:value="deep" />
+        </intent>
+    </shortcut>
+</shortcuts>
