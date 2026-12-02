@@ -1,0 +1,348 @@
+package com.hania360.sentinel;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.location.GnssAutomaticGainControl;
+import android.location.GnssMeasurement;
+import android.location.GnssMeasurementsEvent;
+import android.location.GnssStatus;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Exposes the phone's raw GNSS data (satellite signal strength, receiver gain, satellite fix vs
+ * network fix, mock-location flag) to the web app as window.JamAndroid.
+ *
+ * Security: every method refuses to work unless the main frame is the trusted page (https + the
+ * configured host), see {@link #setTrusted(boolean)}.  Data is pushed to the page by calling
+ * window.__jamNative(snapshot) about once per second; the last readings are also kept natively so
+ * the page can catch up after the app was in the background (see {@link #history(double)}).
+ */
+public class GnssBridge {
+    private static final int HISTORY_MAX = 900;
+
+    private final Activity activity;
+    private final WebView web;
+    private final LocationManager lm;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ArrayDeque<String> history = new ArrayDeque<>();
+
+    private volatile boolean trusted;
+    private volatile boolean running;
+    private volatile Location lastGps;
+    private volatile Location lastNet;
+    private volatile String agcJson = "[]";
+    private volatile long timeOffsetMs;
+    private volatile boolean timeOffsetKnown;
+    private int notifId = 2000;
+
+    public GnssBridge(Activity activity, WebView web) {
+        this.activity = activity;
+        this.web = web;
+        this.lm = (LocationManager) activity.getSystemService(Context.LOCATION_SERVICE);
+    }
+
+    /** Called by the activity when the main frame changes: only the trusted page may use the bridge. */
+    public void setTrusted(boolean ok) { trusted = ok; }
+
+    private boolean hasLocationPermission() {
+        return activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    // ------------------------------------------------------------------ JS API
+    @JavascriptInterface
+    public String info() {
+        if (!trusted) return "forbidden";
+        try {
+            JSONObject o = new JSONObject();
+            o.put("app", "android");
+            o.put("sdk", Build.VERSION.SDK_INT);
+            o.put("model", Build.MANUFACTURER + " " + Build.MODEL);
+            o.put("permission", hasLocationPermission());
+            o.put("agc_api", Build.VERSION.SDK_INT >= 33);
+            if (Build.VERSION.SDK_INT >= 28) o.put("gnss_year", lm.getGnssYearOfHardware());
+            if (Build.VERSION.SDK_INT >= 31) {
+                o.put("measurements", lm.getGnssCapabilities().hasMeasurements());
+            }
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"app\":\"android\",\"error\":\"" + e.getClass().getSimpleName() + "\"}";
+        }
+    }
+
+    /** Starts listening. Returns "ok", "no-permission" or "error:...". */
+    @JavascriptInterface
+    public String start() {
+        if (!trusted) return "forbidden";
+        if (!hasLocationPermission()) return "no-permission";
+        if (running) return "ok";
+        final String[] result = {"ok"};
+        final Object lock = new Object();
+        activity.runOnUiThread(() -> {
+            try {
+                startInternal();
+            } catch (SecurityException e) {
+                result[0] = "no-permission";
+            } catch (Exception e) {
+                result[0] = "error:" + e.getClass().getSimpleName();
+            }
+            synchronized (lock) { lock.notifyAll(); }
+        });
+        synchronized (lock) {
+            try { lock.wait(2000); } catch (InterruptedException ignored) { }
+        }
+        return result[0];
+    }
+
+    @JavascriptInterface
+    public void stop() {
+        if (!trusted) return;
+        activity.runOnUiThread(this::stopInternal);
+    }
+
+    /** Snapshots recorded after {@code sinceMs} (epoch ms), as a JSON array. */
+    @JavascriptInterface
+    public String history(double sinceMs) {
+        if (!trusted) return "[]";
+        StringBuilder sb = new StringBuilder("[");
+        synchronized (history) {
+            boolean first = true;
+            for (String s : history) {
+                int i = s.indexOf("\"t\":");
+                long t = 0;
+                if (i >= 0) {
+                    int j = i + 4, k = j;
+                    while (k < s.length() && Character.isDigit(s.charAt(k))) k++;
+                    try { t = Long.parseLong(s.substring(j, k)); } catch (NumberFormatException ignored) { }
+                }
+                if (t > sinceMs) {
+                    if (!first) sb.append(',');
+                    sb.append(s);
+                    first = false;
+                }
+            }
+        }
+        return sb.append(']').toString();
+    }
+
+    @JavascriptInterface
+    public void keepScreenOn(boolean on) {
+        if (!trusted) return;
+        activity.runOnUiThread(() -> {
+            if (on) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+    }
+
+    /** Keeps the process alive in the background with an ongoing notification (foreground service). */
+    @JavascriptInterface
+    public void watchService(boolean on, String text) {
+        if (!trusted) return;
+        try {
+            if (on) GnssWatchService.start(activity.getApplicationContext(), text == null ? "" : text);
+            else GnssWatchService.stop(activity.getApplicationContext());
+        } catch (Exception ignored) { }
+    }
+
+    /** Shows a high-priority alert notification (needs the notifications permission on Android 13+). */
+    @JavascriptInterface
+    public void notify(String title, String text) {
+        if (!trusted) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+            NotificationManager nm = (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
+            NotificationChannel ch = new NotificationChannel("jam_alerts", "התראות שיבוש והטעיה", NotificationManager.IMPORTANCE_HIGH);
+            nm.createNotificationChannel(ch);
+            Intent open = new Intent(activity, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pi = PendingIntent.getActivity(activity, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification n = new Notification.Builder(activity, "jam_alerts")
+                    .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                    .setContentTitle(title == null ? "" : title)
+                    .setContentText(text == null ? "" : text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text == null ? "" : text))
+                    .setContentIntent(pi).setAutoCancel(true).build();
+            nm.notify(notifId++, n);
+        } catch (Exception ignored) { }
+    }
+
+    // --------------------------------------------------------------- receivers
+    private final LocationListener gpsListener = new LocationListener() {
+        @Override public void onLocationChanged(Location l) {
+            lastGps = l;
+            timeOffsetMs = l.getTime() - System.currentTimeMillis();
+            timeOffsetKnown = true;
+        }
+        @Override public void onProviderEnabled(String p) { }
+        @Override public void onProviderDisabled(String p) { }
+    };
+    private final LocationListener netListener = new LocationListener() {
+        @Override public void onLocationChanged(Location l) { lastNet = l; }
+        @Override public void onProviderEnabled(String p) { }
+        @Override public void onProviderDisabled(String p) { }
+    };
+    private final GnssStatus.Callback statusCallback = new GnssStatus.Callback() {
+        @Override public void onSatelliteStatusChanged(GnssStatus status) { snapshot(status); }
+    };
+    private final GnssMeasurementsEvent.Callback measCallback = new GnssMeasurementsEvent.Callback() {
+        @Override public void onGnssMeasurementsReceived(GnssMeasurementsEvent event) { readAgc(event); }
+    };
+
+    @SuppressWarnings("deprecation")
+    private void startInternal() {
+        if (running) return;
+        if (Build.VERSION.SDK_INT >= 30) {
+            lm.registerGnssStatusCallback(activity.getMainExecutor(), statusCallback);
+        } else {
+            lm.registerGnssStatusCallback(statusCallback, main);
+        }
+        if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, gpsListener);
+        }
+        if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+            lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 10000L, 0f, netListener);
+            Location known = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+            if (known != null && System.currentTimeMillis() - known.getTime() < 10 * 60 * 1000L) lastNet = known;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 30) lm.registerGnssMeasurementsCallback(activity.getMainExecutor(), measCallback);
+            else lm.registerGnssMeasurementsCallback(measCallback, main);
+        } catch (Exception ignored) { /* measurements not supported on this device */ }
+        running = true;
+    }
+
+    private void stopInternal() {
+        if (!running) return;
+        try { lm.unregisterGnssStatusCallback(statusCallback); } catch (Exception ignored) { }
+        try { lm.removeUpdates(gpsListener); } catch (Exception ignored) { }
+        try { lm.removeUpdates(netListener); } catch (Exception ignored) { }
+        try { lm.unregisterGnssMeasurementsCallback(measCallback); } catch (Exception ignored) { }
+        running = false;
+    }
+
+    // ----------------------------------------------------------------- snapshot
+    private void snapshot(GnssStatus status) {
+        try {
+            JSONObject root = new JSONObject();
+            JSONArray sats = new JSONArray();
+            int used = 0;
+            for (int i = 0; i < status.getSatelliteCount(); i++) {
+                JSONObject s = new JSONObject();
+                boolean inFix = status.usedInFix(i);
+                if (inFix) used++;
+                s.put("c", constellation(status.getConstellationType(i)));
+                s.put("id", status.getSvid(i));
+                s.put("cn0", round1(status.getCn0DbHz(i)));
+                s.put("el", round1(status.getElevationDegrees(i)));
+                s.put("az", round1(status.getAzimuthDegrees(i)));
+                s.put("u", inFix ? 1 : 0);
+                if (status.hasCarrierFrequencyHz(i)) s.put("f", round1(status.getCarrierFrequencyHz(i) / 1e6f));
+                sats.put(s);
+            }
+            root.put("t", System.currentTimeMillis());
+            root.put("vis", status.getSatelliteCount());
+            root.put("used", used);
+            root.put("sats", sats);
+            Location g = lastGps, n = lastNet;
+            if (g != null) root.put("gps", loc(g));
+            if (n != null) root.put("net", loc(n));
+            if (timeOffsetKnown) root.put("toff", timeOffsetMs);
+            root.put("agc", new JSONArray(agcJson));
+            String json = root.toString();
+            synchronized (history) {
+                history.addLast(json);
+                while (history.size() > HISTORY_MAX) history.removeFirst();
+            }
+            if (trusted) {
+                main.post(() -> web.evaluateJavascript("window.__jamNative&&window.__jamNative(" + json + ")", null));
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private JSONObject loc(Location l) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("lat", l.getLatitude());
+        o.put("lon", l.getLongitude());
+        o.put("time", l.getTime());
+        if (l.hasAccuracy()) o.put("acc", round1(l.getAccuracy()));
+        if (l.hasSpeed()) o.put("spd", round1(l.getSpeed()));
+        if (l.hasAltitude()) o.put("alt", round1((float) l.getAltitude()));
+        o.put("prov", l.getProvider());
+        o.put("mock", Build.VERSION.SDK_INT >= 31 ? l.isMock() : l.isFromMockProvider());
+        return o;
+    }
+
+    /** Receiver gain per constellation and band; it drops when a jammer floods the band. */
+    @SuppressWarnings("deprecation")
+    private void readAgc(GnssMeasurementsEvent event) {
+        try {
+            JSONArray out = new JSONArray();
+            if (Build.VERSION.SDK_INT >= 33) {
+                for (GnssAutomaticGainControl a : event.getGnssAutomaticGainControls()) {
+                    JSONObject o = new JSONObject();
+                    o.put("c", constellation(a.getConstellationType()));
+                    o.put("f", Math.round(a.getCarrierFrequencyHz() / 1e5) / 10.0);
+                    o.put("db", Math.round(a.getLevelDb() * 10.0) / 10.0);
+                    out.put(o);
+                }
+            }
+            if (out.length() == 0) {
+                Map<String, double[]> sums = new HashMap<>();
+                for (GnssMeasurement m : event.getMeasurements()) {
+                    if (!m.hasAutomaticGainControlLevelDb()) continue;
+                    double mhz = m.hasCarrierFrequencyHz() ? Math.round(m.getCarrierFrequencyHz() / 1e6) : 0;
+                    String key = constellation(m.getConstellationType()) + "|" + mhz;
+                    double[] acc = sums.get(key);
+                    if (acc == null) { acc = new double[2]; sums.put(key, acc); }
+                    acc[0] += m.getAutomaticGainControlLevelDb();
+                    acc[1] += 1;
+                }
+                for (Map.Entry<String, double[]> e : sums.entrySet()) {
+                    String[] p = e.getKey().split("\\|");
+                    JSONObject o = new JSONObject();
+                    o.put("c", p[0]);
+                    o.put("f", Double.parseDouble(p[1]));
+                    o.put("db", Math.round(e.getValue()[0] / e.getValue()[1] * 10.0) / 10.0);
+                    out.put(o);
+                }
+            }
+            agcJson = out.toString();
+        } catch (Exception ignored) { }
+    }
+
+    private static double round1(float v) { return Math.round(v * 10f) / 10.0; }
+
+    private static String constellation(int type) {
+        switch (type) {
+            case GnssStatus.CONSTELLATION_GPS: return "GPS";
+            case GnssStatus.CONSTELLATION_GALILEO: return "Galileo";
+            case GnssStatus.CONSTELLATION_GLONASS: return "GLONASS";
+            case GnssStatus.CONSTELLATION_BEIDOU: return "BeiDou";
+            case GnssStatus.CONSTELLATION_SBAS: return "SBAS";
+            case GnssStatus.CONSTELLATION_QZSS: return "QZSS";
+            case GnssStatus.CONSTELLATION_IRNSS: return "NavIC";
+            default: return "other";
+        }
+    }
+}

@@ -1,0 +1,42 @@
+name: Build Android APK
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk ../GnssSentinel.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GnssSentinel-apk
+          path: GnssSentinel.apk
+      - name: Publish to the "android-latest" release (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: GNSS Sentinel (Android) - latest build
+          body: "Latest automatic build. Download GnssSentinel.apk and install it (allow installing from this source)."
+          files: GnssSentinel.apk

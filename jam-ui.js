@@ -1,7 +1,7 @@
 /* GNSS Sentinel - phone app UI */
 (function () {
   "use strict";
-  const C = window.JamCore, { Sens, monitor, Reports, LS, esc, f1, fD, fT } = C;
+  const C = window.JamCore, { Native, Sens, monitor, Reports, LS, esc, f1, fD, fT } = C;
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const LVL = { ok: ["תקין", "ok"], weak: ["קליטה חלשה", "warn"], note: ["סימן קל", "warn"], warn: ["חשד", "warn"], high: ["ממצא חמור", "bad"], nodata: ["אין נתונים", "idle"] };
   let snd = LS.get("snd", false), wake = null, profile = "deep", curReport = null;
@@ -20,7 +20,7 @@
   const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   function showInstall() {
-    if (standalone() || LS.get("installDismissed", 0) > Date.now()) return;
+    if (standalone() || Native.available || LS.get("installDismissed", 0) > Date.now()) return;
     $("#install").classList.add("on");
     $("#installBtn").style.display = deferred ? "" : "none";
     $("#installTxt").textContent = deferred ? "התקינו את GNSS Sentinel כאפליקציה: פתיחה במסך מלא, התראות, והכול נשמר בטלפון." : isIOS ? "להתקנה: לחצו על כפתור השיתוף ואז 'הוסף למסך הבית'." : "להתקנה: בתפריט הדפדפן (⋮) בחרו 'התקן אפליקציה' או 'הוסף למסך הבית'.";
@@ -32,8 +32,8 @@
   setTimeout(showInstall, 1200);
 
   /* ------------------------------------------------------------- wake lock */
-  async function setWake(on) { try { if (on && "wakeLock" in navigator) wake = await navigator.wakeLock.request("screen"); else if (wake) { await wake.release(); wake = null; } } catch (e) {} }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && (monitor.on || checking)) setWake(true); });
+  async function setWake(on) { Native.keepAwake(on); try { if (on && "wakeLock" in navigator) wake = await navigator.wakeLock.request("screen"); else if (wake) { await wake.release(); wake = null; } } catch (e) {} }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (monitor.on || checking) setWake(true); Native.catchUp(); } });
 
   /* ---------------------------------------------------------------- alarm */
   let actx = null;
@@ -44,6 +44,7 @@
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
   }
   function alarm(r) {
+    Native.notify("⚠ " + r.title, (r.reasons.find((x) => x.kind !== "info") || {}).text || "");
     $("#alarm").classList.add("on"); $("#alarmTxt").textContent = r.title; beep();
     try { if ("Notification" in window && Notification.permission === "granted") new Notification("⚠ " + r.title, { body: (r.reasons[0] || {}).text || "", icon: "jam-icon-192.png", tag: "jam" }); } catch (e) {}
   }
@@ -91,10 +92,10 @@
 
   /* -------------------------------------------------------- home: monitor */
   $("#monSw").onclick = async () => {
-    if (monitor.on) { monitor.stop(); setWake(false); return; }
+    if (monitor.on) { monitor.stop(); Native.watchService(false); setWake(false); return; }
     try { if (typeof DeviceMotionEvent !== "undefined" && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch (e) {}
     try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (e) {}
-    setWake(true);
+    setWake(true); Native.watchService(true, "מעקב שיבוש והטעיית GPS פעיל");
     monitor.start({ tick: paintMon, alarm });
   };
   function paintMon(r, stopped) {
@@ -135,7 +136,7 @@
     const cls = r.level === "ok" ? "ok" : r.level === "high" ? (r.kind === "spoof" ? "spoof" : "bad") : r.level === "warn" || r.level === "note" ? "warn" : r.level === "weak" ? "weak" : "nodata";
     const s = r.stats || {};
     let h = `<div class="rp ${cls}"><div class="rp-head"><div style="flex:1;min-width:220px"><h1>${esc(r.title)}</h1><div class="rp-meta">דוח #${r.id} · ${fD(r.ts_end)} · ${esc(r.profile_label)} · ${r.duration_s} שניות · ${r.samples} מדידות מיקום</div></div></div>`;
-    h += `<div class="rp-gauges">${ring(r.jam, colJ(r.jam), "ודאות שיבוש")}${ring(r.spoof, r.spoof >= 30 ? "#b48cff" : "#52d6a2", "ודאות הטעיה")}${ring(r.quality.score, r.quality.score >= 65 ? "#52d6a2" : r.quality.score >= 40 ? "#e8bb4c" : "#ef5a50", "איכות קליטה", r.quality.label)}</div>`;
+    h += `<div class="rp-gauges">${ring(r.jam, colJ(r.jam), "ודאות שיבוש")}${ring(r.spoof, r.spoof >= 30 ? "#b48cff" : "#52d6a2", "ודאות הטעיה")}${ring(r.quality.score, r.quality.score >= 65 ? "#52d6a2" : r.quality.score >= 40 ? "#e8bb4c" : "#ef5a50", r.quality.src === "cn0" ? "עוצמת אות (C/N0)" : "איכות קליטה", r.quality.src === "cn0" ? f1(r.quality.cn0) + " dB-Hz · " + r.quality.label : r.quality.label)}</div>`;
     h += `<div class="rp-summary">${esc(r.summary)}</div><h3>מה זוהה ולמה</h3>`;
     h += r.reasons.length ? `<ul class="rp-reasons">` + r.reasons.map((x) => `<li class="${x.kind === "spoof" ? "spoof" : x.sev}"><span class="s"></span><span>${esc(x.text)}</span><span class="sh">${x.kind === "info" ? "הערה" : (x.event ? "אירוע" : "ב-" + x.share + "%") + " · " + x.pts + " נק׳"}</span></li>`).join("") + `</ul>` : `<div class="rp-empty">✓ כל הבדיקות שהיו זמינות עברו: לא נמצא אף סימן לשיבוש או להטעיה.</div>`;
     h += `<h3>מיקום וקליטה</h3><div class="rp-kpis">`;
@@ -145,6 +146,7 @@
     k("סטיית שעה", s.time_offset_s != null ? f1(s.time_offset_s) + " ש׳" : "—"); k("פער מרשת", s.net && s.net.median_km != null ? f1(s.net.median_km) + " ק״מ" : "—");
     k("הטלפון נייח", s.motion && s.motion.supported ? Math.round(s.motion.stillShare * 100) + "%" : "—"); k("זמן בלי מיקום", (s.gaps_s || 0) + " שנ׳");
     h += `</div><canvas id="rpCanvas" style="margin-top:10px"></canvas>`;
+    if (s.sats) h += satSection(s.sats);
     h += `<h3>רשימת הבדיקות (מה נבדק ומה לא)</h3><div class="rp-grid2">`;
     for (const g of [["jam", "שיבוש"], ["spoof", "הטעיה"]]) {
       h += `<div><div class="rp-meta" style="margin-bottom:4px"><b>${g[1]}</b></div>`;
@@ -157,6 +159,7 @@
     if (r.notes.length) h += `<h3>הערות על איכות הנתונים</h3><ul class="rp-list rp-notes">` + r.notes.map((x) => `<li>${esc(x)}</li>`).join("") + `</ul>`;
     h += `<div class="rp-foot">דוח אינדיקטיבי בלבד, מבוסס על חיישני הטלפון. אין להסתמך עליו כהוכחה.</div></div>`;
     el.innerHTML = h; drawAcc($("#rpCanvas"), s);
+    if (s.sats) { drawSky($("#rpSky"), s.sats.sky); drawSeries($("#rpCn0"), s.sats.series, s.sats.base); }
   }
   function drawAcc(c, s) {
     const ser = (s.series || []).filter((x) => x[1] != null); if (!c || ser.length < 2) { if (c) c.style.display = "none"; return; }
@@ -170,6 +173,39 @@
     x.strokeStyle = "#d4af6a"; x.lineWidth = 1.6; x.beginPath(); ser.forEach((a, i) => (i ? x.lineTo(X(a[0]), Y(a[1])) : x.moveTo(X(a[0]), Y(a[1])))); x.stroke();
     x.fillStyle = "#8c8878"; x.textAlign = "left"; x.fillText("דיוק המיקום לאורך הבדיקה (מ׳, נמוך = טוב)", L + 4, T + 4);
   }
+
+  function satSection(a) {
+    const k = (l, v) => `<div class="rp-kpi"><label>${l}</label><b>${v}</b></div>`;
+    const agc = a.agc_info === "none" ? "לא מדווח" : a.agc_info === "constant" ? "קבוע (לא אמין)" : a.agc.map((x) => f1(x.med) + " dB").join(" · ");
+    let h = `<h3>לוויינים ועוצמת אות (מהאפליקציה)</h3><div class="rp-kpis">` +
+      k("לוויינים (בשימוש/נראים)", `${a.used ?? "—"}/${a.vis ?? "—"}`) + k("C/N0 חציוני", f1(a.cn0_med) + " dB-Hz") + k("טווח C/N0", f1(a.cn0_min) + "–" + f1(a.cn0_max)) +
+      k("קו בסיס C/N0", a.base ? f1(a.base, 0) : "—") + k("סטיית תקן עוצמות", a.std_med != null ? f1(a.std_med) + " dB" : "—") +
+      k("תדרים", Object.keys(a.bands).length ? Object.entries(a.bands).map(([b, n]) => b + "×" + n).join(" · ") : "—") + k("AGC", agc) + `</div>`;
+    h += `<div class="tw"><table><tr><th>קבוצת לוויינים</th><th>במעקב (ממוצע)</th><th>C/N0 ממוצע</th></tr>` + a.constellations.map((c) => `<tr><td>${esc(c.name)}</td><td>${f1(c.tracked)}</td><td>${f1(c.cn0)}</td></tr>`).join("") + `</table></div>`;
+    h += `<div class="rp-grid2" style="margin-top:12px"><div><div class="rp-meta">מפת שמיים (צבע = עוצמה)</div><canvas id="rpSky" style="height:230px"></canvas></div><div><div class="rp-meta">C/N0 ממוצע לאורך הבדיקה</div><canvas id="rpCn0" style="height:230px"></canvas></div></div>`;
+    return h;
+  }
+  const cnCol = (v) => (v <= 0 ? "#4a4840" : v < 20 ? "#ef5a50" : v < 30 ? "#e8bb4c" : v < 40 ? "#52d6a2" : "#b48cff");
+  function drawSky(c, sats) {
+    if (!c) return; const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; c.width = w * dpr; c.height = h * dpr;
+    const x = c.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 12;
+    x.strokeStyle = "rgba(128,128,128,.3)"; [1, 0.667, 0.333].forEach((f) => { x.beginPath(); x.arc(cx, cy, R * f, 0, 7); x.stroke(); });
+    x.beginPath(); x.moveTo(cx - R, cy); x.lineTo(cx + R, cy); x.moveTo(cx, cy - R); x.lineTo(cx, cy + R); x.stroke();
+    x.font = "9px monospace"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "#8c8878"; x.fillText("N", cx, cy - R - 1);
+    (sats || []).forEach((s) => { const r = (R * (90 - Math.max(0, s.el))) / 90, a = (s.az * Math.PI) / 180, px = cx + r * Math.sin(a), py = cy - r * Math.cos(a), col = cnCol(s.cn0);
+      x.beginPath(); x.arc(px, py, s.u ? 8 : 6, 0, 7); x.fillStyle = col + "44"; x.fill(); x.strokeStyle = col; x.lineWidth = s.u ? 1.8 : 1; x.stroke(); x.fillStyle = "#ece8de"; x.fillText(s.id, px, py + 0.5); });
+  }
+  function drawSeries(c, ser, base) {
+    const s = (ser || []).filter((a) => a[1] != null); if (!c || s.length < 2) { if (c) c.style.display = "none"; return; }
+    const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; c.width = w * dpr; c.height = h * dpr;
+    const x = c.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.font = "10px monospace";
+    const L = 28, R = 6, T = 8, B = 14, pw = w - L - R, ph = h - T - B, mx = Math.max(45, ...s.map((a) => a[1])) + 2, t1 = s[s.length - 1][0] || 1;
+    const X = (t) => L + (t / t1) * pw, Y = (v) => T + (1 - v / mx) * ph;
+    x.strokeStyle = "rgba(128,128,128,.25)"; x.fillStyle = "#8c8878"; x.textAlign = "right";
+    for (let v = 0; v <= mx; v += 10) { x.beginPath(); x.moveTo(L, Y(v)); x.lineTo(w - R, Y(v)); x.stroke(); x.fillText(v, L - 3, Y(v) + 3); }
+    if (base) { x.strokeStyle = "rgba(82,214,162,.6)"; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(L, Y(base)); x.lineTo(w - R, Y(base)); x.stroke(); x.setLineDash([]); }
+    x.strokeStyle = "#d4af6a"; x.lineWidth = 1.6; x.beginPath(); s.forEach((a, i) => (i ? x.lineTo(X(a[0]), Y(a[1])) : x.moveTo(X(a[0]), Y(a[1])))); x.stroke();
+  }
   function openReport(id) {
     const r = Reports.get(id); if (!r) return; curReport = r;
     $("#sheet").classList.add("on"); document.body.style.overflow = "hidden"; renderReport($("#sheetBody"), r); $("#sheet").scrollTop = 0;
@@ -180,6 +216,14 @@
   $("#sheetJson").onclick = () => curReport && dl("gnss-report-" + curReport.id + ".json", JSON.stringify(curReport, null, 2), "application/json");
   $("#sheetShare").onclick = async () => { if (!curReport) return; const t = `GNSS Sentinel · ${curReport.title}\nשיבוש ${curReport.jam}% · הטעיה ${curReport.spoof}% · איכות ${curReport.quality.score}\n${curReport.summary}`; try { if (navigator.share) await navigator.share({ title: "דוח GNSS Sentinel", text: t }); else { await navigator.clipboard.writeText(t); alert("הדוח הועתק"); } } catch (e) {} };
 
+  function paintBadge() {
+    const b = $("#natBadge"); if (!Native.available) { b.style.display = "none"; return; }
+    const info = Native.info || Native.loadInfo(), ok = info && info.permission;
+    b.style.display = ""; b.className = "badge " + (ok ? "ok" : "warn");
+    b.textContent = ok ? "📡 מצב אפליקציה · נתוני לוויינים ו-AGC פעילים" : "📡 מצב אפליקציה · אשרו הרשאת מיקום מדויק כדי לקבל נתוני לוויינים";
+  }
+  Sens.on((t) => { if (t === "perm") paintBadge(); });
+  paintBadge();
   paintHero(); paintMon(null);
   if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("jam-sw.js").catch(() => {});
   if (!window.isSecureContext) { const n = $("#secNote"); n.style.display = "block"; n.textContent = "הדף לא מוגש ב-HTTPS: הדפדפן יחסום מיקום והתקנה."; }

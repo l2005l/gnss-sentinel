@@ -20,15 +20,40 @@
     ["נמל התעופה של עמאן", 31.7226, 35.9932], ["נמל התעופה של דמשק", 33.4114, 36.5156],
   ];
 
+
+  /* ==================================================== native (Android app) bridge */
+  const Native = {
+    available: typeof window.JamAndroid !== "undefined" && window.JamAndroid !== null,
+    info: null,
+    call(fn, ...a) { try { return window.JamAndroid[fn](...a); } catch (e) { return null; } },
+    start() { return this.call("start"); },
+    stop() { this.call("stop"); },
+    loadInfo() { if (!this.available) return null; try { this.info = JSON.parse(this.call("info") || "null"); } catch (e) { this.info = null; } return this.info; },
+    catchUp() {
+      if (!this.available) return;
+      const last = Sens.nat.length ? Sens.nat[Sens.nat.length - 1].t : 0;
+      let items = []; try { items = JSON.parse(this.call("history", last) || "[]"); } catch (e) { }
+      items.forEach((g) => Sens.onNative(g));
+    },
+    notify(title, text) { if (this.available) this.call("notify", title, text); },
+    keepAwake(on) { if (this.available) this.call("keepScreenOn", !!on); },
+    watchService(on, text) { if (this.available) this.call("watchService", !!on, text || ""); },
+  };
+  window.__jamNative = (g) => Sens.onNative(g);
+  window.__jamPermChanged = () => { Native.loadInfo(); Sens.emit("perm"); };
+  if (Native.available) Native.loadInfo();
+
   /* ===================================================================== sensors */
   const Sens = {
-    samples: [], nets: [], errs: [], motion: [], watchId: null, motionOn: false, listeners: [], motionSupported: false,
+    samples: [], nets: [], errs: [], motion: [], nat: [], lastNetT: 0, watchId: null, motionOn: false, listeners: [], motionSupported: false,
     start() {
+      if (Native.available) Native.start();
       if (this.watchId != null) return;
       this.watchId = navigator.geolocation.watchPosition((p) => this.onPos(p), (e) => this.onErr(e), { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
       if (!this.motionOn) { window.addEventListener("devicemotion", this._m = (e) => this.onMotion(e)); this.motionOn = true; }
     },
     stop() {
+      if (Native.available) Native.stop();
       if (this.watchId != null) navigator.geolocation.clearWatch(this.watchId);
       this.watchId = null;
       if (this.motionOn) { window.removeEventListener("devicemotion", this._m); this.motionOn = false; }
@@ -47,7 +72,22 @@
       this.motion.push({ t: Date.now(), m: Math.hypot(a.x, a.y, a.z) });
       if (this.motion.length > 6000) this.motion.splice(0, 1500);
     },
+    onNative(g) {
+      if (!g || !g.sats) return;
+      g.t = g.t || Date.now();
+      if (this.nat.length && this.nat[this.nat.length - 1].t >= g.t) return;
+      this.nat.push(g);
+      if (this.nat.length > 900) this.nat.shift();
+      // real network fix from the OS (the browser can only return a blended one)
+      if (g.net && g.net.time !== this.lastNetT) {
+        this.lastNetT = g.net.time;
+        this.nets.push({ t: g.t, lat: g.net.lat, lon: g.net.lon, acc: g.net.acc == null ? 1500 : g.net.acc, native: true });
+        if (this.nets.length > 60) this.nets.shift();
+      }
+      this.emit("native");
+    },
     getNet() {
+      if (Native.available) return; // the native bridge delivers the real network fix
       navigator.geolocation.getCurrentPosition((p) => {
         const c = p.coords;
         this.nets.push({ t: Date.now(), lat: c.latitude, lon: c.longitude, acc: c.accuracy });
@@ -57,7 +97,7 @@
     on(fn) { this.listeners.push(fn); },
     emit(t, e) { this.listeners.forEach((f) => f(t, e)); },
     window(sinceMs) {
-      return { S: this.samples.filter((x) => x.t >= sinceMs), N: this.nets.filter((x) => x.t >= sinceMs), E: this.errs.filter((x) => x.t >= sinceMs),
+      return { G: this.nat.filter((x) => x.t >= sinceMs), S: this.samples.filter((x) => x.t >= sinceMs), N: this.nets.filter((x) => x.t >= sinceMs), E: this.errs.filter((x) => x.t >= sinceMs),
         M: motionStats(this.motion.filter((x) => x.t >= sinceMs), this.motionSupported) };
     },
   };
@@ -72,7 +112,7 @@
 
   /* ==================================================================== analysis */
   function analyze(win, ctx) {
-    const { S, N, E, M } = win, secs = ctx.secs, n = S.length;
+    const { S, N, E, M } = win, G = win.G || [], secs = ctx.secs, n = S.length;
     const reasons = [], rows = [];
     const add = (id, kind, pts, text, share, event) => reasons.push({ id, kind, pts, sev: kind === "spoof" && pts >= 40 ? "high" : SEV_PTS(pts), text, share: share == null ? 100 : Math.round(share), event: !!event });
     const row = (group, id, label, status, detail) => rows.push({ group, id, label, status, detail: detail || "" });
@@ -154,8 +194,11 @@
         row("spoof", "motion", "תנועה לפי GPS מול חיישני הטלפון", "fail", `נדידה ${Math.round(wander)} מ׳ בנייחות`);
       } else row("spoof", "motion", "תנועה לפי GPS מול חיישני הטלפון", "pass", `הטלפון נייח ב-${Math.round(M.stillShare * 100)}% מהזמן, המיקום עקבי`);
     } else row("spoof", "motion", "תנועה לפי GPS מול חיישני הטלפון", "na", "חיישני התנועה לא זמינים");
-    row("spoof", "mock", "אפליקציית מיקום מדומה", "na", "הדפדפן לא יכול לדעת. נבדק באפליקציית HaniaION");
-    row("spoof", "sky", "לוויינים במקום הצפוי + אחידות עוצמות", "na", "דורש נתוני לוויינים (אפליקציית HaniaION)");
+    const nat = Native.available && G.length >= 5 ? analyzeNative(G, ctx, add, row) : null;
+    if (!nat) {
+      row("spoof", "mock", "אפליקציית מיקום מדומה", "na", Native.available ? "אין עדיין נתוני לוויינים מהאפליקציה" : "דורש את אפליקציית האנדרואיד");
+      row("spoof", "sky", "אחידות עוצמות, לוויינים נעלמים", "na", Native.available ? "אין עדיין נתוני לוויינים מהאפליקציה" : "דורש את אפליקציית האנדרואיד");
+    } else row("spoof", "sky", "לוויינים במקום הצפוי בשמיים", "na", "דורש מסלולי לוויינים (אינטרנט)");
 
     // ================= jamming (indirect, from position quality)
     const gaps = []; let lastT = S[0].t;
@@ -177,7 +220,7 @@
       if (e2 > 40 && e2 > 3 * e1) { add("trend", "jam", 20, `הדיוק הידרדר במהלך הבדיקה (מ-${Math.round(e1)} ל-${Math.round(e2)} מ׳).`); row("jam", "trend", "מגמת הדיוק במהלך הבדיקה", "fail", `${Math.round(e1)} ← ${Math.round(e2)} מ׳`); }
       else row("jam", "trend", "מגמת הדיוק במהלך הבדיקה", "pass", `${Math.round(e1)} ← ${Math.round(e2)} מ׳`);
     } else row("jam", "trend", "מגמת הדיוק במהלך הבדיקה", "na", "מעט מדידות");
-    row("jam", "cn0", "ירידת עוצמת אות (C/N0) והגבר (AGC)", "na", "הדפדפן לא חושף עוצמת לוויינים. נבדק באפליקציית HaniaION");
+    if (!nat) row("jam", "cn0", "ירידת עוצמת אות (C/N0) והגבר (AGC)", "na", Native.available ? "אין עדיין נתוני לוויינים מהאפליקציה" : "דורש את אפליקציית האנדרואיד");
 
     if (accMed > 20 && !reasons.some((r) => r.kind === "jam" || r.kind === "spoof"))
       reasons.push({ id: "indoor", kind: "info", pts: 0, sev: "info", share: 100, event: false, text: `הדיוק נמוך (${Math.round(accMed)} מ׳). כך זה נראה בתוך מבנה או ליד חלון, ולא בהכרח בשיבוש. לתוצאה בטוחה צאו למקום פתוח.` });
@@ -194,15 +237,88 @@
     else if (accMed > 100) { level = "weak"; title = "הקליטה חלשה מדי לתוצאה בטוחה"; }
     else if (reasons.some((r) => r.kind !== "info")) { level = "note"; title = "אין חשד ברור, אך נמצא סימן חריג"; }
     if (n < 8) notes.push("מעט מדידות (" + n + "). כדאי לחזור על הבדיקה במקום פתוח.");
-    notes.push("זה ניתוח מהטלפון בלבד: הוא אינדיקציה ולא הוכחה. עוצמת לוויינים, תדר וכיוון המקור אינם זמינים בדפדפן.");
-    const stats = { samples: n, acc_med: accMed, acc_p90: (() => { const a = S.map((s) => s.acc).sort((x, y) => x - y); return a[Math.floor(0.9 * (a.length - 1))]; })(), speed_med: speedMed, alt_med: med(S.map((s) => s.alt)), time_offset_s: off / 1000, net: { evaluated: netEval, bad: netBad, median_km: netMed, samples: N.length }, motion: M, errors: E.length, gaps_s: Math.round(dark), series: S.filter((_, i) => i % Math.max(1, Math.floor(n / 60)) === 0).map((s) => [Math.round((s.t - S[0].t) / 1000), s.acc]) };
+    notes.push(nat ? "הניתוח משלב נתוני לוויינים מהאפליקציה ומיקום הטלפון: אינדיקציה ולא הוכחה. תדר וכיוון המקור אינם זמינים מהטלפון." : "זה ניתוח מהטלפון בלבד: הוא אינדיקציה ולא הוכחה. עוצמת לוויינים, תדר וכיוון המקור זמינים רק באפליקציית האנדרואיד.");
+    const stats = { samples: n, acc_med: accMed, acc_p90: (() => { const a = S.map((s) => s.acc).sort((x, y) => x - y); return a[Math.floor(0.9 * (a.length - 1))]; })(), speed_med: speedMed, alt_med: med(S.map((s) => s.alt)), time_offset_s: off / 1000, net: { evaluated: netEval, bad: netBad, median_km: netMed, samples: N.length }, motion: M, errors: E.length, gaps_s: Math.round(dark), sats: nat, series: S.filter((_, i) => i % Math.max(1, Math.floor(n / 60)) === 0).map((s) => [Math.round((s.t - S[0].t) / 1000), s.acc]) };
     reasons.sort((a, b) => (a.kind === "info") - (b.kind === "info") || b.pts - a.pts);
     return finish({ level, kind, title, jam, spoof, samples: n, reasons, rows, notes, stats });
+  }
+
+  /* HaniaION-style satellite checks, available only inside the Android app. */
+  function analyzeNative(G, ctx, add, row) {
+    const n = G.length, pearson = (xs, ys) => { const mx = mean(xs), my = mean(ys); let a = 0, b = 0, c = 0; for (let i = 0; i < xs.length; i++) { a += (xs[i] - mx) * (ys[i] - my); b += (xs[i] - mx) ** 2; c += (ys[i] - my) ** 2; } return b && c ? a / Math.sqrt(b * c) : 0; };
+    const per = G.map((g) => {
+      const live = g.sats.filter((x) => x.cn0 > 0), used = live.filter((x) => x.u);
+      return { t: g.t, vis: g.vis, usedN: g.used, mean: live.length ? mean(live.map((x) => x.cn0)) : null, std: used.length > 1 ? sd(used.map((x) => x.cn0)) : null,
+        umean: used.length ? mean(used.map((x) => x.cn0)) : null, un: used.length, el: used.map((x) => [x.el, x.cn0]),
+        other: g.sats.filter((x) => ["Galileo", "GLONASS", "BeiDou"].includes(x.c)).length, gps: g.sats.filter((x) => x.c === "GPS" && x.u).length };
+    });
+    const means = per.map((p) => p.mean).filter((x) => x != null);
+    const cn0Med = med(means);
+    const early = med(per.slice(0, Math.max(1, Math.floor(n * 0.3))).map((p) => p.mean).filter((x) => x != null));
+    const late = med(per.slice(-Math.max(1, Math.floor(n * 0.3))).map((p) => p.mean).filter((x) => x != null));
+    const base = ctx.cn0Base || (early != null && early >= 25 ? early : null);
+
+    // ---- jamming: all signals dropping together
+    if (base && cn0Med != null && (ctx.cn0Base ? cn0Med < base - 8 : late != null && late < base - 8)) {
+      const d = ctx.cn0Base ? base - cn0Med : base - late;
+      add("cn0drop", "jam", 35, `עוצמת האות של כל הלוויינים ירדה ב-${Math.round(d)} dB בבת אחת.`, 100);
+      row("jam", "cn0", "ירידת עוצמת אות (C/N0)", "fail", `${f1(ctx.cn0Base ? cn0Med : late)} מול ${f1(base)} dB-Hz`);
+    } else row("jam", "cn0", "ירידת עוצמת אות (C/N0)", base ? "pass" : "na", base ? `${f1(cn0Med)} dB-Hz, קו בסיס ${f1(base)}` : `${f1(cn0Med)} dB-Hz. עוד אין קו בסיס, הוא נלמד מבדיקות תקינות`);
+
+    // ---- jamming: receiver gain (AGC)
+    const ser = {};
+    G.forEach((g) => (g.agc || []).forEach((a) => { (ser[a.c + " " + a.f] = ser[a.c + " " + a.f] || []).push(a.db); }));
+    const keys = Object.keys(ser).filter((k) => ser[k].length >= 8);
+    const agcSummary = keys.map((k) => ({ key: k, med: med(ser[k]), min: Math.min(...ser[k]), max: Math.max(...ser[k]) }));
+    if (!keys.length) row("jam", "agc", "הגבר המקלט (AGC)", "na", "המכשיר לא מדווח AGC");
+    else if (keys.every((k) => sd(ser[k]) < 0.05)) row("jam", "agc", "הגבר המקלט (AGC)", "na", `ערך קבוע (${f1(ser[keys[0]][0])} dB): המכשיר כנראה לא מדווח ערך אמיתי, לא ניתן להסתמך עליו`);
+    else {
+      let drop = null;
+      for (const k of keys) { const a = ser[k], m1 = med(a.slice(0, Math.floor(a.length * 0.5))), m2 = med(a.slice(-Math.max(1, Math.floor(a.length * 0.25)))); if (m1 != null && m2 != null && m2 < m1 - 5) { drop = [k, m1 - m2]; break; } }
+      if (drop) { add("agc", "jam", 40, `רמת ההגבר במקלט (${drop[0].split(" ")[0]}) ירדה ב-${Math.round(drop[1])} dB. זה סימן לרעש חזק בתדר הלוויינים.`, 100); row("jam", "agc", "הגבר המקלט (AGC)", "fail", `ירידה של ${f1(drop[1])} dB`); }
+      else row("jam", "agc", "הגבר המקלט (AGC)", "pass", `יציב (${keys.length} ערוצים)`);
+    }
+
+    // ---- jamming: satellites in view but no fix
+    const blind = per.filter((p) => p.vis >= 8 && p.usedN === 0).length;
+    if (blind >= 20 && base) add("nofix", "jam", 25, `רואים לוויינים (עד ${Math.max(...per.map((p) => p.vis))}) אבל במשך ${blind} שניות אי אפשר לקבוע מיקום.`, (100 * blind) / n);
+
+    // ---- spoofing: too-even signal strength, elevation mismatch, constellations vanishing, mock location
+    const el1 = per.filter((p) => p.un >= 6 && p.std != null), bad1 = el1.filter((p) => p.std < 1.8 && p.umean >= 38).length;
+    if (el1.length >= 5 && bad1 >= Math.max(3, el1.length * 0.2)) { add("uniform", "spoof", 25, `עוצמת האות כמעט זהה בכל הלוויינים (סטיית תקן ${f1(med(el1.map((p) => p.std)), 1)} dB בלבד). אות אמיתי משתנה לפי גובה הלוויין, כאן נראה כאילו כולם מגיעים ממשדר אחד.`, (100 * bad1) / el1.length); row("spoof", "uniform", "אחידות עוצמות האותות", "fail", `סטיית תקן ${f1(med(el1.map((p) => p.std)), 1)} dB`); }
+    else row("spoof", "uniform", "אחידות עוצמות האותות", el1.length >= 5 ? "pass" : "na", el1.length >= 5 ? `סטיית תקן חציונית ${f1(med(el1.map((p) => p.std)), 1)} dB` : "מעט לוויינים בשימוש");
+    const el2 = per.filter((p) => p.un >= 8), bad2 = el2.filter((p) => pearson(p.el.map((x) => x[0]), p.el.map((x) => x[1])) < -0.15).length;
+    if (el2.length >= 5 && bad2 >= Math.max(3, el2.length * 0.2)) { add("elev", "spoof", 15, "לוויינים נמוכים באופק חזקים יותר מלוויינים גבוהים. בשמיים אמיתיים זה הפוך.", (100 * bad2) / el2.length); row("spoof", "elev", "קשר זווית גובה↔עוצמה", "fail", ""); }
+    else row("spoof", "elev", "קשר זווית גובה↔עוצמה", el2.length >= 5 ? "pass" : "na", el2.length >= 5 ? "תקין" : "מעט לוויינים בשימוש");
+    const head = per.slice(0, Math.floor(n * 0.6)), tail = per.slice(-3);
+    if (head.length && Math.max(...head.map((p) => p.other)) >= 4 && tail.length === 3 && tail.every((p) => p.other === 0 && p.gps >= 4)) { add("vanished", "spoof", 20, "Galileo, GLONASS ו-BeiDou נעלמו פתאום, ורק GPS נשאר. משדרי הטעיה משדרים בדרך כלל רק GPS.", 100); row("spoof", "vanished", "קבוצות לוויינים שנעלמות", "fail", ""); }
+    else row("spoof", "vanished", "קבוצות לוויינים שנעלמות", "pass", "");
+    if (G.some((g) => g.gps && g.gps.mock)) { add("mock", "spoof", 60, "במכשיר פעילה אפליקציה שמזייפת מיקום (מיקום מדומה). המיקום לא מגיע מהלוויינים.", 100, true); row("spoof", "mock", "אפליקציית מיקום מדומה", "fail", "זוהתה"); }
+    else row("spoof", "mock", "אפליקציית מיקום מדומה", "pass", "");
+
+    if (cn0Med != null && cn0Med < 22 && G[n - 1].vis >= 6 && !base) add("indoor", "info", 0, `האות חלש מכל הלוויינים מתחילת הבדיקה (${Math.round(cn0Med)} dB-Hz). כך זה נראה בתוך מבנה או ליד חלון ולא בשיבוש. לתוצאה בטוחה צאו למקום פתוח.`, 100);
+
+    // ---- statistics for the report
+    const last = G[n - 1], cons = {};
+    G.forEach((g) => { const by = {}; g.sats.forEach((x) => { (by[x.c] = by[x.c] || []).push(x.cn0); }); Object.entries(by).forEach(([c, v]) => { const live = v.filter((y) => y > 0); (cons[c] = cons[c] || []).push([live.length, live.length ? mean(live) : null]); }); });
+    const bands = {}; last.sats.forEach((x) => { if (x.cn0 > 0 && x.f) { const b = x.f > 1500 ? "L1" : x.f > 1200 ? "L2" : "L5"; bands[b] = (bands[b] || 0) + 1; } });
+    return {
+      samples: n, vis: med(per.map((p) => p.vis)), used: med(per.map((p) => p.usedN)), cn0_med: cn0Med, cn0_min: Math.min(...means), cn0_max: Math.max(...means), base, bands,
+      std_med: med(per.map((p) => p.std).filter((x) => x != null)), agc: agcSummary, agc_info: keys.length ? (keys.every((k) => sd(ser[k]) < 0.05) ? "constant" : "ok") : "none",
+      constellations: Object.entries(cons).map(([c, v]) => ({ name: c, tracked: mean(v.map((x) => x[0])), cn0: mean(v.map((x) => x[1]).filter((x) => x != null)) })).sort((a, b) => b.tracked - a.tracked),
+      sky: last.sats.map((x) => ({ c: x.c, id: x.id, cn0: x.cn0, el: x.el, az: x.az, u: x.u })),
+      series: per.filter((_, i) => i % Math.max(1, Math.floor(n / 60)) === 0).map((p) => [Math.round((p.t - per[0].t) / 1000), p.mean]),
+    };
   }
   function finish(o) {
     const acc = o.stats && o.stats.acc_med;
     const q = acc == null ? 0 : Math.max(0, Math.min(100, Math.round(100 - (100 * Math.log10(Math.max(acc, 3) / 3)) / Math.log10(500 / 3))));
-    o.quality = { score: q, label: q >= 85 ? "מצוינת" : q >= 65 ? "טובה" : q >= 40 ? "בינונית" : q > 0 ? "חלשה" : "אין" };
+    o.quality = { score: q, label: q >= 85 ? "מצוינת" : q >= 65 ? "טובה" : q >= 40 ? "בינונית" : q > 0 ? "חלשה" : "אין", src: "acc" };
+    const sa = o.stats && o.stats.sats;
+    if (sa && sa.cn0_med != null) {
+      const c = sa.cn0_med, sc = Math.max(0, Math.min(100, Math.round(((c - 10) / 35) * 100)));
+      o.quality = { score: sc, label: c >= 35 ? "חזקה" : c >= 28 ? "טובה" : c >= 20 ? "בינונית" : "חלשה", src: "cn0", cn0: c };
+    }
     return o;
   }
 
@@ -210,7 +326,7 @@
     const v = r;
     const p = [v.title + "."];
     p.push(...v.reasons.filter((x) => x.kind !== "info").slice(0, 3).map((x) => x.text));
-    p.push(`איכות הקליטה (לפי דיוק המיקום): ${v.quality.label}${v.stats.acc_med != null ? `, ~${Math.round(v.stats.acc_med)} מ׳` : ""}.`);
+    p.push(v.quality.src === "cn0" ? `עוצמת האות הממוצעת של הלוויינים: ${f1(v.quality.cn0)} dB-Hz (${v.quality.label}), ${v.stats.sats.used} לוויינים בשימוש.` : `איכות הקליטה (לפי דיוק המיקום): ${v.quality.label}${v.stats.acc_med != null ? `, ~${Math.round(v.stats.acc_med)} מ׳` : ""}.`);
     if (v.level === "ok") p.push("כל הבדיקות שהיו זמינות מהטלפון עברו.");
     return p.join(" ");
   }
@@ -253,13 +369,15 @@
   function finishCheck() {
     const c = check; clearInterval(c.timer); c.netTimers.forEach(clearTimeout); check = null;
     const w = Sens.window(c.t0), endT = Date.now();
-    const res = analyze(w, { secs: c.secs, endT, accBase: LS.get("accBase", null) });
+    const res = analyze(w, { secs: c.secs, endT, accBase: LS.get("accBase", null), cn0Base: LS.get("cn0Base", null) });
     if (!monitor.on) Sens.stop();
     const prev = Reports.list()[0];
     const rep = Object.assign(res, { kind_src: "phone", ts_end: endT, duration_s: Math.round((endT - c.t0) / 1000), profile: c.profile, profile_label: c.profile === "quick" ? "בדיקה מהירה" : "בדיקה מעמיקה" });
     rep.summary = summary(rep); rep.recommendations = recommendations(rep);
     rep.compare = prev ? { id: prev.id, ts: prev.ts_end, title: prev.title, jam: prev.jam, spoof: prev.spoof, quality: prev.quality.score } : null;
     if (res.level === "ok" && res.stats.acc_med != null && res.stats.acc_med < 60) { const b = LS.get("accBase", null); LS.set("accBase", b ? Math.round((b * 0.7 + res.stats.acc_med * 0.3) * 10) / 10 : Math.round(res.stats.acc_med * 10) / 10); }
+    const cn = res.stats.sats && res.stats.sats.cn0_med;
+    if (res.level === "ok" && cn >= 25) { const b = LS.get("cn0Base", null); LS.set("cn0Base", b ? Math.round((b * 0.7 + cn * 0.3) * 10) / 10 : Math.round(cn * 10) / 10); }
     const id = Reports.save(rep);
     c.hooks.done(id, rep);
   }
@@ -277,7 +395,7 @@
     tick() {
       if (Date.now() - this.lastNet > 25000) { Sens.getNet(); this.lastNet = Date.now(); }
       const secs = 40, endT = Date.now(), w = Sens.window(endT - secs * 1000);
-      const r = analyze(w, { secs, endT, accBase: LS.get("accBase", null) });
+      const r = analyze(w, { secs, endT, accBase: LS.get("accBase", null), cn0Base: LS.get("cn0Base", null) });
       this.last = r;
       if ((r.level === "warn" || r.level === "high") && r.kind) {
         const key = r.kind, now = Date.now();
@@ -293,5 +411,5 @@
     },
   };
 
-  window.JamCore = { Sens, analyze, startCheck, cancelCheck, monitor, Reports, LS, esc, f1, fD, fT, med, summary };
+  window.JamCore = { Native, Sens, analyze, startCheck, cancelCheck, monitor, Reports, LS, esc, f1, fD, fT, med, summary };
 })();

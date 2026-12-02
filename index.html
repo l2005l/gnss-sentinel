@@ -79,6 +79,7 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
 .sheet-top{position:sticky;top:0;z-index:3;display:flex;gap:8px;padding:8px 0 10px;background:linear-gradient(#050609 70%,transparent);flex-wrap:wrap}
 .sheet-top button{padding:9px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(212,175,106,.1);font-size:13px}
 @media print{body,#sheet{background:#fff!important}nav,header,.view,#install,#alarm,.sheet-top{display:none!important}#sheet{position:static;display:block!important;overflow:visible}body{padding:0}}
+.badge{margin-bottom:12px;padding:8px 14px;border-radius:12px;font-size:12.5px;border:1px solid var(--line)}.badge.ok{color:var(--ok);border-color:rgba(82,214,162,.4);background:rgba(82,214,162,.07)}.badge.warn{color:var(--warn);border-color:rgba(232,187,76,.45);background:rgba(232,187,76,.06)}
 </style>
 </head>
 <body>
@@ -87,6 +88,7 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
   <div><h1>GNSS SENTINEL</h1><small>בדיקת שיבוש והטעיית GPS</small></div>
 </header>
 <div class="note" id="secNote"></div>
+<div class="badge" id="natBadge" style="display:none"></div>
 
 <div id="install"><div style="flex:1"><b>📲 התקינו כאפליקציה</b><span id="installTxt"></span></div><button id="installBtn">התקן</button><button id="installX" aria-label="סגירה">✕</button></div>
 <div id="alarm"><span>⚠ <b id="alarmTxt"></b></span><button id="alarmX" aria-label="סגירה">✕</button></div>
@@ -131,6 +133,8 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
     <p>האפליקציה אוספת מדידות מיקום מהטלפון למשך דקה ובודקת סימנים לשיבוש ולהטעיה, בדומה לאפליקציית HaniaION: פער בין מיקום הלוויינים למיקום לפי הרשת, קפיצות מיקום, סטיית שעה, נדידה בזמן שהטלפון נייח, אובדן מיקום וירידה חדה בדיוק. כל סימן מקבל נקודות, ומהן יוצאות שתי ודאויות נפרדות: <b>שיבוש</b> ו<b>הטעיה</b>.</p>
     <h3>מה הטלפון לא יכול לעשות</h3>
     <ul><li>אין גישה לעוצמת האות של כל לוויין (C/N0), ל-AGC ולמסלולי הלוויינים: זה זמין רק באפליקציית אנדרואיד מקורית כמו HaniaION.</li><li>אין תדר, רוחב פס או כיוון של המקור: לזה צריך RTL-SDR ואנטנה כיוונית (דשבורד המחשב).</li><li>מיקום מדומה (Mock) לא ניתן לזיהוי מהדפדפן.</li></ul>
+    <h3>באפליקציית האנדרואיד</h3>
+    <p>כשהאפליקציה מותקנת כאפליקציית אנדרואיד (APK), הבדיקה כוללת גם עוצמת כל לוויין (C/N0), הגבר המקלט (AGC), אחידות עוצמות, לוויינים שנעלמים, מיקום רשת אמיתי וזיהוי מיקום מדומה, ומציגה מפת שמיים.</p>
     <h3>איכות הקליטה</h3>
     <p>מחושבת מדיוק המיקום (3 מ׳ = 100, 500 מ׳ = 0). זו אינדיקציה בלבד, ולא עוצמת אות אמיתית.</p>
     <h3>פרטיות</h3>
