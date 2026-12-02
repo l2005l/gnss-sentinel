@@ -1,6 +1,6 @@
 {
-  "name": "GNSS Sentinel",
-  "short_name": "Sentinel",
+  "name": "HaniaJam",
+  "short_name": "HaniaJam",
   "description": "זיהוי חשד לשיבוש והונאת GPS מהטלפון",
   "lang": "he",
   "dir": "rtl",

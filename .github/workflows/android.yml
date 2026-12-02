@@ -28,15 +28,15 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk ../GnssSentinel.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk ../HaniaJam.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: GnssSentinel-apk
-          path: GnssSentinel.apk
+          name: HaniaJam-apk
+          path: HaniaJam.apk
       - name: Publish to the "android-latest" release (direct download link)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: GNSS Sentinel (Android) - latest build
-          body: "Latest automatic build. Download GnssSentinel.apk and install it (allow installing from this source)."
-          files: GnssSentinel.apk
+          name: HaniaJam (Android) - latest build
+          body: "Latest automatic build. Download HaniaJam.apk and install it (allow installing from this source)."
+          files: HaniaJam.apk

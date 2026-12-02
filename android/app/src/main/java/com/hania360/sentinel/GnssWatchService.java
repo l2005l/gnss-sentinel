@@ -41,7 +41,7 @@ public class GnssWatchService extends Service {
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("GNSS Sentinel")
+                .setContentTitle("HaniaJam")
                 .setContentText(text)
                 .setOngoing(true)
                 .setContentIntent(pi)

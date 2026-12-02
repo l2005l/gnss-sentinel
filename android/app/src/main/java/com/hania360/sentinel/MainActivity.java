@@ -22,7 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Thin native shell around the GNSS Sentinel web app (https://jam.hania360.com).  The web app is
+ * Thin native shell around the HaniaJam web app (https://jam.hania360.com).  The web app is
  * always the latest version; this shell adds access to raw GNSS data through {@link GnssBridge}.
  */
 public class MainActivity extends Activity {
@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setAllowFileAccessFromFileURLs(false);
         s.setAllowUniversalAccessFromFileURLs(false);
-        s.setUserAgentString(s.getUserAgentString() + " GnssSentinelAndroid/" + BuildConfig.VERSION_NAME);
+        s.setUserAgentString(s.getUserAgentString() + " HaniaJamAndroid/" + BuildConfig.VERSION_NAME);
 
         bridge = new GnssBridge(this, web);
         web.addJavascriptInterface(bridge, "JamAndroid");

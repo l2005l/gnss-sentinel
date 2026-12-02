@@ -1,4 +1,4 @@
-/* GNSS Sentinel - phone app logic: sensors, analysis (HaniaION-style scoring), deep check, reports. */
+/* HaniaJam - phone app logic: sensors, analysis (HaniaION-style scoring), deep check, reports. */
 (function () {
   "use strict";
   const $ = (s) => document.querySelector(s);

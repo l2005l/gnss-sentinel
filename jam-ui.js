@@ -1,4 +1,4 @@
-/* GNSS Sentinel - phone app UI */
+/* HaniaJam - phone app UI */
 (function () {
   "use strict";
   const C = window.JamCore, { Native, Sens, monitor, Reports, LS, esc, f1, fD, fT } = C;
@@ -23,7 +23,7 @@
     if (standalone() || Native.available || LS.get("installDismissed", 0) > Date.now()) return;
     $("#install").classList.add("on");
     $("#installBtn").style.display = deferred ? "" : "none";
-    $("#installTxt").textContent = deferred ? "התקינו את GNSS Sentinel כאפליקציה: פתיחה במסך מלא, התראות, והכול נשמר בטלפון." : isIOS ? "להתקנה: לחצו על כפתור השיתוף ואז 'הוסף למסך הבית'." : "להתקנה: בתפריט הדפדפן (⋮) בחרו 'התקן אפליקציה' או 'הוסף למסך הבית'.";
+    $("#installTxt").textContent = deferred ? "התקינו את HaniaJam כאפליקציה: פתיחה במסך מלא, התראות, והכול נשמר בטלפון." : isIOS ? "להתקנה: לחצו על כפתור השיתוף ואז 'הוסף למסך הבית'." : "להתקנה: בתפריט הדפדפן (⋮) בחרו 'התקן אפליקציה' או 'הוסף למסך הבית'.";
   }
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; showInstall(); });
   window.addEventListener("appinstalled", () => { $("#install").classList.remove("on"); deferred = null; });
@@ -123,9 +123,9 @@
     const q = (s) => '"' + String(s ?? "").replace(/"/g, '""') + '"', rows = [["time", "type", "level", "title", "jam", "spoof", "quality", "details"]];
     Reports.list().forEach((r) => rows.push([new Date(r.ts_end).toISOString(), "report", r.level, r.title, r.jam, r.spoof, r.quality.score, r.reasons.filter((x) => x.kind !== "info").map((x) => x.text).join(" | ")]));
     LS.get("events", []).forEach((e) => rows.push([new Date(e.t).toISOString(), "watch", e.level, e.title, e.jam, e.spoof, "", e.reasons.join(" | ")]));
-    dl("gnss-sentinel-log.csv", "﻿" + rows.map((r) => r.map(q).join(",")).join("\n"), "text/csv");
+    dl("haniajam-log.csv", "﻿" + rows.map((r) => r.map(q).join(",")).join("\n"), "text/csv");
   };
-  $("#expJson").onclick = () => dl("gnss-sentinel-reports.json", JSON.stringify({ reports: Reports.list(), events: LS.get("events", []) }, null, 2), "application/json");
+  $("#expJson").onclick = () => dl("haniajam-reports.json", JSON.stringify({ reports: Reports.list(), events: LS.get("events", []) }, null, 2), "application/json");
   $("#clrLog").onclick = () => { if (confirm("למחוק את כל הדוחות והאירועים מהטלפון?")) { LS.set("reports", []); LS.set("events", []); renderLog(); paintHero(); } };
 
   /* ---------------------------------------------------------------- report */
@@ -214,7 +214,7 @@
   $("#sheetX").onclick = closeReport;
   $("#sheetPrint").onclick = () => window.print();
   $("#sheetJson").onclick = () => curReport && dl("gnss-report-" + curReport.id + ".json", JSON.stringify(curReport, null, 2), "application/json");
-  $("#sheetShare").onclick = async () => { if (!curReport) return; const t = `GNSS Sentinel · ${curReport.title}\nשיבוש ${curReport.jam}% · הטעיה ${curReport.spoof}% · איכות ${curReport.quality.score}\n${curReport.summary}`; try { if (navigator.share) await navigator.share({ title: "דוח GNSS Sentinel", text: t }); else { await navigator.clipboard.writeText(t); alert("הדוח הועתק"); } } catch (e) {} };
+  $("#sheetShare").onclick = async () => { if (!curReport) return; const t = `HaniaJam · ${curReport.title}\nשיבוש ${curReport.jam}% · הטעיה ${curReport.spoof}% · איכות ${curReport.quality.score}\n${curReport.summary}`; try { if (navigator.share) await navigator.share({ title: "דוח HaniaJam", text: t }); else { await navigator.clipboard.writeText(t); alert("הדוח הועתק"); } } catch (e) {} };
 
   function paintBadge() {
     const b = $("#natBadge"); if (!Native.available) { b.style.display = "none"; return; }
