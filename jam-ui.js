@@ -1,7 +1,8 @@
 /* HaniaJam - phone app UI */
 (function () {
   "use strict";
-  const C = window.JamCore, { Native, Sens, monitor, Reports, LS, esc, f1, fD, fT } = C;
+  const C = window.JamCore, { APP_VERSION, Updates, Native, Sens, monitor, Reports, LS, esc, f1, fD, fT } = C;
+  const lblCls = (l) => (/מאוד/.test(l) ? "bad" : /חזקה|מצוינת|טובה/.test(l) ? "ok" : "warn");
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const LVL = { ok: ["תקין", "ok"], weak: ["קליטה חלשה", "warn"], note: ["סימן קל", "warn"], warn: ["חשד", "warn"], high: ["ממצא חמור", "bad"], nodata: ["אין נתונים", "idle"] };
   let snd = LS.get("snd", false), wake = null, profile = "deep", curReport = null;
@@ -66,7 +67,7 @@
     $("#heroTitle").textContent = last ? last.title : "מוכן לבדיקה";
     $("#heroSub").textContent = last ? "הבדיקה האחרונה: " + fD(last.ts_end) + " · שיבוש " + last.jam + "% · הטעיה " + last.spoof + "%" : "בדיקה חד-פעמית של שיבוש והטעיית GPS, עם דוח מלא.";
     $("#ringPct").textContent = last ? last.quality.score : "—";
-    $("#ringLbl").textContent = last ? "איכות קליטה" : "מוכן";
+    $("#ringLbl").textContent = last ? last.quality.label : "מוכן";
     setRing(last ? last.quality.score : 0, last ? (last.level === "ok" ? "#52d6a2" : last.level === "high" ? "#ef5a50" : "#e8bb4c") : "#8c8878");
     $("#openLast").style.display = last ? "" : "none";
   }
@@ -133,14 +134,16 @@
   $("#clrLog").onclick = () => { if (confirm("למחוק את כל הדוחות והאירועים מהטלפון?")) { LS.set("reports", []); LS.set("events", []); renderLog(); paintHero(); } };
 
   /* ---------------------------------------------------------------- report */
-  const ring = (p, col, l, s) => `<div class="rp-g"><div class="ring" style="--p:${p};--c:${col}"><b>${p}%</b></div><label>${l}</label>${s ? `<small>${esc(s)}</small>` : ""}</div>`;
+  const ring = (p, col, l, s, wl) => `<div class="rp-g"><div class="ring" style="--p:${p};--c:${col}"><b>${p}%</b></div><label>${l}</label>${wl ? `<small class="lbl ${lblCls(wl)}">${esc(wl)}${r_note ? " · " + esc(r_note) : ""}</small>` : ""}${s ? `<small>${esc(s)}</small>` : ""}</div>`;
+  let r_note = "";
   const colJ = (p) => (p >= 60 ? "#ef5a50" : p >= 30 ? "#e8bb4c" : "#52d6a2");
   const ICON = { pass: "✓", warn: "!", fail: "✗", na: "–" };
   function renderReport(el, r) {
     const cls = r.level === "ok" ? "ok" : r.level === "high" ? (r.kind === "spoof" ? "spoof" : "bad") : r.level === "warn" || r.level === "note" ? "warn" : r.level === "weak" ? "weak" : "nodata";
     const s = r.stats || {};
+    r_note = r.quality.note || "";
     let h = `<div class="rp ${cls}"><div class="rp-head"><div style="flex:1;min-width:220px"><h1>${esc(r.title)}</h1><div class="rp-meta">דוח #${r.id} · ${fD(r.ts_end)} · ${esc(r.profile_label)} · ${r.duration_s} שניות · ${r.samples} מדידות מיקום</div></div></div>`;
-    h += `<div class="rp-gauges">${ring(r.jam, colJ(r.jam), "ודאות שיבוש")}${ring(r.spoof, r.spoof >= 30 ? "#b48cff" : "#52d6a2", "ודאות הטעיה")}${ring(r.quality.score, r.quality.score >= 65 ? "#52d6a2" : r.quality.score >= 40 ? "#e8bb4c" : "#ef5a50", r.quality.src === "cn0" ? "עוצמת אות (C/N0)" : "איכות קליטה", r.quality.src === "cn0" ? f1(r.quality.cn0) + " dB-Hz · " + r.quality.label : r.quality.label)}</div>`;
+    h += `<div class="rp-gauges">${ring(r.jam, colJ(r.jam), "ודאות שיבוש")}${ring(r.spoof, r.spoof >= 30 ? "#b48cff" : "#52d6a2", "ודאות הטעיה")}${ring(r.quality.score, r.quality.score >= 65 ? "#52d6a2" : r.quality.score >= 40 ? "#e8bb4c" : "#ef5a50", r.quality.src === "cn0" ? "עוצמת אות (C/N0)" : "איכות קליטה", r.quality.src === "cn0" ? f1(r.quality.cn0) + " dB-Hz" : "", r.quality.label)}</div>`;
     h += `<div class="rp-summary">${esc(r.summary)}</div><h3>מה זוהה ולמה</h3>`;
     h += r.reasons.length ? `<ul class="rp-reasons">` + r.reasons.map((x) => `<li class="${x.kind === "spoof" ? "spoof" : x.sev}"><span class="s"></span><span>${esc(x.text)}</span><span class="sh">${x.kind === "info" ? "הערה" : (x.event ? "אירוע" : "ב-" + x.share + "%") + " · " + x.pts + " נק׳"}</span></li>`).join("") + `</ul>` : `<div class="rp-empty">✓ כל הבדיקות שהיו זמינות עברו: לא נמצא אף סימן לשיבוש או להטעיה.</div>`;
     h += `<h3>מיקום וקליטה</h3><div class="rp-kpis">`;
@@ -150,7 +153,7 @@
     k("סטיית שעה", s.time_offset_s != null ? f1(s.time_offset_s) + " ש׳" : "—"); k("פער מרשת", s.net && s.net.median_km != null ? f1(s.net.median_km) + " ק״מ" : "—");
     k("הטלפון נייח", s.motion && s.motion.supported ? Math.round(s.motion.stillShare * 100) + "%" : "—"); k("זמן בלי מיקום", (s.gaps_s || 0) + " שנ׳");
     h += `</div><canvas id="rpCanvas" style="margin-top:10px"></canvas>`;
-    if (s.sats) h += satSection(s.sats);
+    if (s.sats) h += satSection(s.sats, r.quality);
     h += `<h3>רשימת הבדיקות (מה נבדק ומה לא)</h3><div class="rp-grid2">`;
     for (const g of [["jam", "שיבוש"], ["spoof", "הטעיה"]]) {
       h += `<div><div class="rp-meta" style="margin-bottom:4px"><b>${g[1]}</b></div>`;
@@ -178,11 +181,11 @@
     x.fillStyle = "#8c8878"; x.textAlign = "left"; x.fillText("דיוק המיקום לאורך הבדיקה (מ׳, נמוך = טוב)", L + 4, T + 4);
   }
 
-  function satSection(a) {
+  function satSection(a, q) {
     const k = (l, v) => `<div class="rp-kpi"><label>${l}</label><b>${v}</b></div>`;
     const agc = a.agc_info === "none" ? "לא מדווח" : a.agc_info === "constant" ? "קבוע (לא אמין)" : a.agc.map((x) => f1(x.med) + " dB").join(" · ");
     let h = `<h3>לוויינים ועוצמת אות (מהאפליקציה)</h3><div class="rp-kpis">` +
-      k("לוויינים (בשימוש/נראים)", `${a.used ?? "—"}/${a.vis ?? "—"}`) + k("C/N0 חציוני", f1(a.cn0_med) + " dB-Hz") + k("טווח C/N0", f1(a.cn0_min) + "–" + f1(a.cn0_max)) +
+      k("לוויינים (בשימוש/נראים)", `${a.used ?? "—"}/${a.vis ?? "—"}`) + `<div class="rp-kpi"><label>C/N0 חציוני</label><b>${f1(a.cn0_med)} dB-Hz</b><span class="lblw ${lblCls(q.label)}">${esc(q.label)}${q.note ? " · " + esc(q.note) : ""}</span></div>` + k("טווח C/N0", f1(a.cn0_min) + "–" + f1(a.cn0_max)) +
       k("קו בסיס C/N0", a.base ? f1(a.base, 0) : "—") + k("סטיית תקן עוצמות", a.std_med != null ? f1(a.std_med) + " dB" : "—") +
       k("תדרים", Object.keys(a.bands).length ? Object.entries(a.bands).map(([b, n]) => b + "×" + n).join(" · ") : "—") + k("AGC", agc) + `</div>`;
     h += `<div class="tw"><table><tr><th>קבוצת לוויינים</th><th>במעקב (ממוצע)</th><th>C/N0 ממוצע</th></tr>` + a.constellations.map((c) => `<tr><td>${esc(c.name)}</td><td>${f1(c.tracked)}</td><td>${f1(c.cn0)}</td></tr>`).join("") + `</table></div>`;
@@ -228,6 +231,58 @@
   }
   Sens.on((t) => { if (t === "perm") paintBadge(); });
   paintBadge();
+
+  /* ------------------------------------------------------------- updates */
+  let pendingUpd = null, lastCheck = 0;
+  function paintVer(u) { const e = $("#verInfo"); if (e) e.textContent = "אתר " + APP_VERSION + (Native.available && u && u.cur ? " · אפליקציה " + u.cur.versionName + " (" + u.cur.versionCode + ")" : ""); }
+  async function checkUpdates(force) {
+    if (!force && Date.now() - lastCheck < 60000) return;
+    lastCheck = Date.now();
+    const u = await Updates.check(), box = $("#upd");
+    paintVer(u);
+    if (u.legacy) {
+      pendingUpd = { type: "legacy", u };
+      $("#updTitle").textContent = "🆕 גרסה חדשה של האפליקציה: " + u.apk.versionName;
+      $("#updTxt").textContent = "הגרסה החדשה יודעת להתעדכן מתוך האפליקציה. זו הפעם האחרונה שצריך להוריד ידנית: פתחו את הקישור ב-Chrome (העתקת הקישור למטה), הורידו והתקינו מעל הקיימת.";
+      $("#updBtn").textContent = "העתקת קישור להורדה"; $("#updBtn").disabled = false; box.classList.add("on");
+    } else if (u.apkNew) {
+      pendingUpd = { type: "apk", u };
+      $("#updTitle").textContent = "🆕 גרסה חדשה של האפליקציה: " + u.apk.versionName;
+      $("#updTxt").textContent = "העדכון יורד ומותקן מתוך האפליקציה, בלי להוריד קובץ ידנית. תתבקשו לאשר פעם אחת.";
+      $("#updBtn").textContent = "עדכן עכשיו"; $("#updBtn").disabled = false; box.classList.add("on");
+    } else if (u.webNew) {
+      pendingUpd = { type: "web", u };
+      $("#updTitle").textContent = "🆕 עדכון זמין";
+      $("#updTxt").textContent = "גרסה " + u.webVer + " (אצלך " + APP_VERSION + "). העדכון נטען מיד, בלי הורדה.";
+      $("#updBtn").textContent = "עדכן עכשיו"; $("#updBtn").disabled = false; box.classList.add("on");
+    } else if (!$("#updBarBox").classList.contains("on")) { pendingUpd = null; box.classList.remove("on"); }
+  }
+  $("#updBtn").onclick = async () => {
+    if (!pendingUpd) return;
+    if (pendingUpd.type === "web") { Updates.reloadFresh(); return; }
+    if (pendingUpd.type === "legacy") {
+      const link = new URL("HaniaJam.apk", location.href).href;
+      try { await navigator.clipboard.writeText(link); $("#updTxt").textContent = "הקישור הועתק: " + link + " . הדביקו אותו ב-Chrome."; } catch (e) { $("#updTxt").textContent = "הקישור להורדה: " + link; }
+      return;
+    }
+    const r = Updates.installApk(pendingUpd.u.apk);
+    if (r === "need-permission") $("#updTxt").textContent = "אשרו 'התקנת אפליקציות' להגדרות שנפתחו, חזרו לאפליקציה ולחצו שוב על 'עדכן'.";
+    else if (r === "started") { $("#updBtn").disabled = true; $("#updBarBox").classList.add("on"); $("#updTxt").textContent = "מתחיל הורדה…"; }
+    else if (r === "busy") $("#updTxt").textContent = "עדכון כבר רץ.";
+    else $("#updTxt").textContent = "לא ניתן להתחיל עדכון (" + r + ").";
+  };
+  Updates.on((st) => {
+    const bar = $("#updBar"), box = $("#updBarBox"); $("#upd").classList.add("on");
+    if (st.state === "downloading") { box.classList.add("on"); bar.style.width = st.pct + "%"; $("#updTxt").textContent = "מוריד… " + st.pct + "%"; $("#updBtn").disabled = true; }
+    else if (st.state === "installing") $("#updTxt").textContent = "מכין את ההתקנה…";
+    else if (st.state === "confirm") { $("#updTxt").textContent = "אשרו את העדכון במסך ההתקנה של אנדרואיד. האפליקציה תיסגר ותיפתח מחדש."; $("#updBtn").disabled = true; }
+    else if (st.state === "done") $("#updTxt").textContent = "העדכון הותקן. פתחו את האפליקציה מחדש.";
+    else if (st.state === "error") { box.classList.remove("on"); $("#updBtn").disabled = false; $("#updTxt").textContent = "העדכון נכשל: " + st.msg; }
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdates(); });
+  setInterval(() => checkUpdates(), 30 * 60 * 1000);
+  setTimeout(() => checkUpdates(true), 600);
+
   paintHero(); paintMon(null);
   if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("jam-sw.js").catch(() => {});
   if (!window.isSecureContext) { const n = $("#secNote"); n.style.display = "block"; n.textContent = "הדף לא מוגש ב-HTTPS: הדפדפן יחסום מיקום והתקנה."; }

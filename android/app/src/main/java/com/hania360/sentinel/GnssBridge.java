@@ -81,6 +81,10 @@ public class GnssBridge {
             o.put("model", Build.MANUFACTURER + " " + Build.MODEL);
             o.put("permission", hasLocationPermission());
             o.put("agc_api", Build.VERSION.SDK_INT >= 33);
+            android.content.pm.PackageInfo pkg = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
+            o.put("versionName", pkg.versionName);
+            o.put("versionCode", Build.VERSION.SDK_INT >= 28 ? pkg.getLongVersionCode() : pkg.versionCode);
+            o.put("canInstall", activity.getPackageManager().canRequestPackageInstalls());
             if (Build.VERSION.SDK_INT >= 28) o.put("gnss_year", lm.getGnssYearOfHardware());
             if (Build.VERSION.SDK_INT >= 31) {
                 o.put("measurements", lm.getGnssCapabilities().hasMeasurements());
@@ -144,6 +148,28 @@ public class GnssBridge {
             }
         }
         return sb.append(']').toString();
+    }
+
+    /**
+     * In-app update: downloads the APK (trusted host only), verifies the SHA-256 and opens the system
+     * install dialog. Progress is reported to window.__jamUpdate({state,pct,msg}).
+     * Returns "started", "busy", "bad-url", "need-permission" or "forbidden".
+     */
+    @JavascriptInterface
+    public String installUpdate(String url, String sha256) {
+        if (!trusted) return "forbidden";
+        UpdateManager.Listener l = (state, pct, msg) -> {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("state", state);
+                o.put("pct", pct);
+                o.put("msg", msg == null ? "" : msg);
+                final String js = "window.__jamUpdate&&window.__jamUpdate(" + o + ")";
+                main.post(() -> web.evaluateJavascript(js, null));
+            } catch (Exception ignored) { }
+        };
+        UpdateReceiver.listener = l;
+        return UpdateManager.start(activity, url, sha256, l);
     }
 
     @JavascriptInterface

@@ -37,12 +37,19 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           cp HaniaJam.apk /tmp/HaniaJam.apk
+          VC=$(grep -E "versionCode" android/app/build.gradle | head -1 | grep -oE "[0-9]+")
+          VN=$(grep -E "versionName" android/app/build.gradle | head -1 | sed -E "s/.*'([^']+)'.*/\1/")
+          SHA=$(sha256sum HaniaJam.apk | cut -d' ' -f1)
+          SIZE=$(stat -c%s HaniaJam.apk)
+          printf '{"versionCode":%s,"versionName":"%s","sha256":"%s","size":%s,"url":"HaniaJam.apk"}\n' "$VC" "$VN" "$SHA" "$SIZE" > /tmp/apk-version.json
+          cat /tmp/apk-version.json
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git fetch origin main
           git reset --hard origin/main
           cp /tmp/HaniaJam.apk HaniaJam.apk
-          git add HaniaJam.apk
+          cp /tmp/apk-version.json apk-version.json
+          git add HaniaJam.apk apk-version.json
           git diff --cached --quiet || (git commit -m "Update HaniaJam.apk" && git push origin main)
       - name: Publish to the "android-latest" release (direct download link)
         uses: softprops/action-gh-release@v2

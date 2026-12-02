@@ -1,6 +1,7 @@
 /* HaniaJam - phone app logic: sensors, analysis (HaniaION-style scoring), deep check, reports. */
 (function () {
   "use strict";
+  const APP_VERSION = "1.1.0"; // bump together with version.json when releasing a web update
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const LS = {
@@ -42,6 +43,32 @@
   window.__jamNative = (g) => Sens.onNative(g);
   window.__jamPermChanged = () => { Native.loadInfo(); Sens.emit("perm"); };
   if (Native.available) Native.loadInfo();
+
+
+  /* ================================================================ updates */
+  const Updates = {
+    listeners: [],
+    on(fn) { this.listeners.push(fn); },
+    async check() {
+      const out = { webNew: false, apkNew: false, webVer: null, apk: null, cur: null };
+      const get = async (u) => { try { const r = await fetch(u + "?t=" + Date.now(), { cache: "no-store" }); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+      const w = await get("version.json");
+      if (w && w.web) { out.webVer = w.web; out.webNew = w.web !== APP_VERSION; }
+      if (Native.available) {
+        out.cur = Native.info || Native.loadInfo();
+        const a = await get("apk-version.json");
+        if (a && a.versionCode && out.cur && out.cur.versionCode && a.versionCode > out.cur.versionCode) { out.apkNew = true; out.apk = a; }
+        else if (a && a.versionCode >= 2 && out.cur && !out.cur.versionCode) { out.legacy = true; out.apk = a; } // first shell: cannot self-update
+      }
+      return out;
+    },
+    installApk(apk) { return Native.available ? Native.call("installUpdate", new URL(apk.url + "?v=" + apk.versionCode, location.href).href, apk.sha256 || "") : null; },
+    async reloadFresh() {
+      try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) { }
+      location.reload();
+    },
+  };
+  window.__jamUpdate = (st) => Updates.listeners.forEach((f) => f(st));
 
   /* ===================================================================== sensors */
   const Sens = {
@@ -319,8 +346,9 @@
     o.quality = { score: q, label: q >= 85 ? "מצוינת" : q >= 65 ? "טובה" : q >= 40 ? "בינונית" : q > 0 ? "חלשה" : "אין", src: "acc" };
     const sa = o.stats && o.stats.sats;
     if (sa && sa.cn0_med != null) {
+      // same scale as HaniaION: >=35 strong, >=25 good, >=18 weak (maybe indoors), below: very weak
       const c = sa.cn0_med, sc = Math.max(0, Math.min(100, Math.round(((c - 10) / 35) * 100)));
-      o.quality = { score: sc, label: c >= 35 ? "חזקה" : c >= 28 ? "טובה" : c >= 20 ? "בינונית" : "חלשה", src: "cn0", cn0: c };
+      o.quality = { score: sc, label: c >= 35 ? "חזקה" : c >= 25 ? "טובה" : c >= 18 ? "חלשה" : "חלשה מאוד", note: c >= 18 && c < 25 ? "אולי בתוך מבנה" : "", src: "cn0", cn0: c };
     }
     return o;
   }
@@ -329,7 +357,7 @@
     const v = r;
     const p = [v.title + "."];
     p.push(...v.reasons.filter((x) => x.kind !== "info").slice(0, 3).map((x) => x.text));
-    p.push(v.quality.src === "cn0" ? `עוצמת האות הממוצעת של הלוויינים: ${f1(v.quality.cn0)} dB-Hz (${v.quality.label}), ${v.stats.sats.used} לוויינים בשימוש.` : `איכות הקליטה (לפי דיוק המיקום): ${v.quality.label}${v.stats.acc_med != null ? `, ~${Math.round(v.stats.acc_med)} מ׳` : ""}.`);
+    p.push(v.quality.src === "cn0" ? `עוצמת האות הממוצעת של הלוויינים: ${f1(v.quality.cn0)} dB-Hz, ${v.quality.label}${v.quality.note ? " (" + v.quality.note + ")" : ""}. ${v.stats.sats.used} לוויינים בשימוש.` : `איכות הקליטה (לפי דיוק המיקום): ${v.quality.label}${v.stats.acc_med != null ? `, ~${Math.round(v.stats.acc_med)} מ׳` : ""}.`);
     if (v.level === "ok") p.push("כל הבדיקות שהיו זמינות מהטלפון עברו.");
     return p.join(" ");
   }
@@ -414,5 +442,5 @@
     },
   };
 
-  window.JamCore = { Native, Sens, analyze, startCheck, cancelCheck, monitor, Reports, LS, esc, f1, fD, fT, med, summary };
+  window.JamCore = { APP_VERSION, Updates, Native, Sens, analyze, startCheck, cancelCheck, monitor, Reports, LS, esc, f1, fD, fT, med, summary };
 })();

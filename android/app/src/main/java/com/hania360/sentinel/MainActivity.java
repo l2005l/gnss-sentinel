@@ -104,6 +104,11 @@ public class MainActivity extends Activity {
             }
         });
 
+        // File downloads (e.g. the APK link in the help tab) are handed to the system browser.
+        web.setDownloadListener((url, userAgent, contentDisposition, mime, length) -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
+        });
+
         requestPermissionsIfNeeded();
         web.loadUrl(BuildConfig.START_URL);
     }

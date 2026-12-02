@@ -31,6 +31,10 @@ header small{display:block;color:var(--mut);font-size:12px;margin-top:-3px}
 #install{display:none;position:relative;margin-bottom:14px;padding:16px;border-radius:20px;border:1px solid rgba(212,175,106,.55);background:linear-gradient(135deg,rgba(212,175,106,.2),rgba(212,175,106,.05));flex-direction:column;gap:8px}
 #install.on{display:flex}
 #install b{display:block;font-size:16px}#install span{font-size:12.5px;color:#cfc8b6;line-height:1.6;padding-inline-end:20px}
+#upd{display:none;margin-bottom:14px;padding:16px;border-radius:20px;border:1px solid rgba(82,214,162,.6);background:linear-gradient(135deg,rgba(82,214,162,.18),rgba(82,214,162,.04));flex-direction:column;gap:8px}
+#upd.on{display:flex}#upd b{font-size:16px;color:var(--ok)}#upd span{font-size:12.5px;color:#cfc8b6;line-height:1.6}
+.ubar{display:none;height:8px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}.ubar.on{display:block}.ubar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3aa37f,var(--ok));transition:width .3s}
+#updBtn{border-color:rgba(82,214,162,.7);background:linear-gradient(180deg,rgba(82,214,162,.4),rgba(82,214,162,.14));color:#c9f5e3;cursor:pointer}
 #installX{position:absolute;top:8px;inset-inline-end:10px;background:none;border:0;color:var(--mut);font-size:18px}
 .dl{display:block;text-align:center;text-decoration:none;font-size:17px;font-weight:800;padding:14px;border-radius:16px;border:1px solid rgba(212,175,106,.75);background:linear-gradient(180deg,rgba(212,175,106,.5),rgba(212,175,106,.18));color:var(--gold2);box-shadow:0 10px 30px -14px rgba(212,175,106,.7)}
 .dl2{display:none;background:none;border:0;color:var(--gold);font-size:13px;text-decoration:underline;padding:4px}
@@ -81,6 +85,7 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
 .sheet-top{position:sticky;top:0;z-index:3;display:flex;gap:8px;padding:8px 0 10px;background:linear-gradient(#050609 70%,transparent);flex-wrap:wrap}
 .sheet-top button{padding:9px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(212,175,106,.1);font-size:13px}
 @media print{body,#sheet{background:#fff!important}nav,header,.view,#install,#alarm,.sheet-top{display:none!important}#sheet{position:static;display:block!important;overflow:visible}body{padding:0}}
+.rp-g small.lbl{font-size:14px;font-weight:700;margin-top:2px}.lbl.ok,.lblw.ok{color:#52d6a2}.lbl.warn,.lblw.warn{color:#e8bb4c}.lbl.bad,.lblw.bad{color:#ef5a50}.lblw{display:block;font-size:12px;font-weight:600;text-align:right;margin-top:1px}
 .badge{margin-bottom:12px;padding:8px 14px;border-radius:12px;font-size:12.5px;border:1px solid var(--line)}.badge.ok{color:var(--ok);border-color:rgba(82,214,162,.4);background:rgba(82,214,162,.07)}.badge.warn{color:var(--warn);border-color:rgba(232,187,76,.45);background:rgba(232,187,76,.06)}
 </style>
 </head>
@@ -92,6 +97,12 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
 <div class="note" id="secNote"></div>
 <div class="badge" id="natBadge" style="display:none"></div>
 
+<div id="upd">
+  <b id="updTitle">🆕 עדכון זמין</b>
+  <span id="updTxt"></span>
+  <div class="ubar" id="updBarBox"><i id="updBar"></i></div>
+  <button class="dl" id="updBtn">עדכן עכשיו</button>
+</div>
 <div id="install">
   <button id="installX" aria-label="סגירה">✕</button>
   <b>📲 הורדת האפליקציה</b>
@@ -148,6 +159,8 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
     <p>כשהאפליקציה מותקנת כאפליקציית אנדרואיד (APK), הבדיקה כוללת גם עוצמת כל לוויין (C/N0), הגבר המקלט (AGC), אחידות עוצמות, לוויינים שנעלמים, מיקום רשת אמיתי וזיהוי מיקום מדומה, ומציגה מפת שמיים.</p>
     <h3>איכות הקליטה</h3>
     <p>מחושבת מדיוק המיקום (3 מ׳ = 100, 500 מ׳ = 0). זו אינדיקציה בלבד, ולא עוצמת אות אמיתית.</p>
+    <h3>גרסה</h3>
+    <p id="verInfo"></p>
     <h3>פרטיות</h3>
     <p>הכול נשאר בטלפון שלך. האפליקציה לא שולחת את המיקום לשום שרת.</p>
   </div>
