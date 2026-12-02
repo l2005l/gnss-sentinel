@@ -5,7 +5,7 @@
   const lblCls = (l) => (/מאוד/.test(l) ? "bad" : /חזקה|מצוינת|טובה/.test(l) ? "ok" : "warn");
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const LVL = { ok: ["תקין", "ok"], weak: ["קליטה חלשה", "warn"], note: ["סימן קל", "warn"], warn: ["חשד", "warn"], high: ["ממצא חמור", "bad"], nodata: ["אין נתונים", "idle"] };
-  let snd = LS.get("snd", false), wake = null, profile = "deep", curReport = null;
+  let snd = LS.get("snd", true), wake = null, profile = "deep", curReport = null;
 
   /* ---------------------------------------------------------------- tabs */
   function tab(name) {
@@ -40,22 +40,42 @@
   async function setWake(on) { Native.keepAwake(on); try { if (on && "wakeLock" in navigator) wake = await navigator.wakeLock.request("screen"); else if (wake) { await wake.release(); wake = null; } } catch (e) {} }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (monitor.on || checking) setWake(true); Native.catchUp(); } });
 
-  /* ---------------------------------------------------------------- alarm */
+  /* ---------------------------------------------------------------- sound + alarm */
+  let sndMode = LS.get("sndMode", "classic");
+  if (!["classic", "chime", "voice"].includes(sndMode)) sndMode = "classic";
   let actx = null;
-  function beep() {
-    if (!snd) return;
-    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      [0, 0.28].forEach((d) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = "square"; o.frequency.value = d ? 660 : 880; o.connect(g); g.connect(actx.destination); const t = actx.currentTime + d; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24); o.start(t); o.stop(t + 0.25); });
-      if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+  const audio = () => { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); return actx; };
+  function tone(f, t0, dur, type, vol) {
+    const a = audio(), o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f; o.connect(g); g.connect(a.destination);
+    const t = a.currentTime + t0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.start(t); o.stop(t + dur + 0.05);
   }
+  // the double beep of the first Sentinel app (880 / 660 Hz square), twice
+  const classic = () => [0, 0.62].forEach((b) => { tone(880, b, 0.24, "square", 0.3); tone(660, b + 0.28, 0.24, "square", 0.3); });
+  // soft rising jingle (E5 G#5 B5 E6), twice
+  const chime = () => [0, 1.05].forEach((b, k) => [659.25, 830.61, 987.77, 1318.5].forEach((f, j) => { const v = k ? 0.16 : 0.22; tone(f, b + j * 0.14, 0.9, "sine", v); tone(f * 2, b + j * 0.14, 0.5, "sine", v * 0.35); }));
+  function speakText(t) { if (Native.available) Native.speak(t); else try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "he-IL"; speechSynthesis.speak(u); } catch (e) {} }
+  const SAY = { jam: "HaniaJam. חשד לשיבוש GPS", spoof: "HaniaJam. חשד להטעיית GPS", both: "HaniaJam. חשד לשיבוש והטעיית GPS" };
+  function playAlert(kind, force) {
+    if (!snd && !force) return;
+    try {
+      if (sndMode === "voice") speakText(SAY[kind] || SAY.jam); else if (sndMode === "chime") chime(); else classic();
+      if (navigator.vibrate) navigator.vibrate([220, 120, 220, 120, 360]);
+    } catch (e) {}
+  }
+  const playDone = () => { if (!snd) return; try { tone(784, 0, 0.35, "sine", 0.18); tone(1046.5, 0.16, 0.5, "sine", 0.18); } catch (e) {} }; // soft "check finished"
   function alarm(r) {
-    Native.notify("⚠ " + r.title, (r.reasons.find((x) => x.kind !== "info") || {}).text || "");
-    $("#alarm").classList.add("on"); $("#alarmTxt").textContent = r.title; beep();
-    try { if ("Notification" in window && Notification.permission === "granted") new Notification("⚠ " + r.title, { body: (r.reasons[0] || {}).text || "", icon: "jam-icon-192.png", tag: "jam" }); } catch (e) {}
+    const text = (r.reasons.find((x) => x.kind !== "info") || {}).text || "";
+    $("#alarm").classList.add("on"); $("#alarmTxt").textContent = r.title;
+    if (document.hidden) Native.notify("⚠ " + r.title, text, sndMode === "chime" ? "chime" : "classic"); // background: the notification carries the sound
+    else playAlert(r.kind);
+    try { if (!Native.available && "Notification" in window && Notification.permission === "granted") new Notification("⚠ " + r.title, { body: text, icon: "jam-icon-192.png", tag: "jam" }); } catch (e) {}
   }
   $("#alarmX").onclick = () => $("#alarm").classList.remove("on");
   function paintSnd() { $("#sndBtn").classList.toggle("on", snd); $("#sndTxt").textContent = snd ? "צליל + רטט: פעיל" : "צליל + רטט: כבוי"; }
-  $("#sndBtn").onclick = () => { snd = !snd; LS.set("snd", snd); paintSnd(); if (snd) beep(); };
+  $("#sndBtn").onclick = () => { snd = !snd; LS.set("snd", snd); paintSnd(); if (snd) playAlert("jam"); };
+  $("#sndMode").value = sndMode;
+  $("#sndMode").onchange = (e) => { sndMode = e.target.value; LS.set("sndMode", sndMode); playAlert("jam", true); };
+  $("#sndTest").onclick = () => playAlert("jam", true);
   paintSnd();
 
   /* ------------------------------------------------------------ home: hero */
@@ -87,7 +107,7 @@
         setRing(Math.round(p.fraction * 100), "#d4af6a"); $("#ringPct").textContent = Math.round(p.fraction * 100) + "%"; $("#ringLbl").textContent = Math.max(0, Math.round(p.secs - p.elapsed)) + " שנ׳";
         $("#heroSub").textContent = "מדידות: " + p.samples + (p.acc != null ? " · דיוק נוכחי: " + Math.round(p.acc) + " מ׳" : " · ממתין למיקום…") + (p.errors ? " · שגיאות: " + p.errors : "");
       },
-      done: (id, rep) => { endCheck(); paintHero(); openReport(id); },
+      done: (id, rep) => { endCheck(); paintHero(); if (rep.level === "warn" || rep.level === "high") playAlert(rep.kind || "jam"); else playDone(); openReport(id); },
       cancelled: () => { endCheck(); paintHero(); },
     });
   };

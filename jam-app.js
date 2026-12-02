@@ -1,7 +1,7 @@
 /* HaniaJam - phone app logic: sensors, analysis (HaniaION-style scoring), deep check, reports. */
 (function () {
   "use strict";
-  const APP_VERSION = "1.1.0"; // bump together with version.json when releasing a web update
+  const APP_VERSION = "1.2.0"; // bump together with version.json when releasing a web update
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const LS = {
@@ -36,7 +36,12 @@
       let items = []; try { items = JSON.parse(this.call("history", last) || "[]"); } catch (e) { }
       items.forEach((g) => Sens.onNative(g));
     },
-    notify(title, text) { if (this.available) this.call("notify", title, text); },
+    notify(title, text, style) {
+      if (!this.available) return;
+      if (typeof window.JamAndroid.notifyStyled === "function") this.call("notifyStyled", title, text, style || "classic");
+      else this.call("notify", title, text);
+    },
+    speak(text) { if (this.available && typeof window.JamAndroid.speak === "function") this.call("speak", text); },
     keepAwake(on) { if (this.available) this.call("keepScreenOn", !!on); },
     watchService(on, text) { if (this.available) this.call("watchService", !!on, text || ""); },
   };

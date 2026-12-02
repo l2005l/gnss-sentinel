@@ -39,7 +39,8 @@ header small{display:block;color:var(--mut);font-size:12px;margin-top:-3px}
 .dl{display:block;text-align:center;text-decoration:none;font-size:17px;font-weight:800;padding:14px;border-radius:16px;border:1px solid rgba(212,175,106,.75);background:linear-gradient(180deg,rgba(212,175,106,.5),rgba(212,175,106,.18));color:var(--gold2);box-shadow:0 10px 30px -14px rgba(212,175,106,.7)}
 .dl2{display:none;background:none;border:0;color:var(--gold);font-size:13px;text-decoration:underline;padding:4px}
 /* alarm */
-#alarm{display:none;margin-bottom:14px;padding:12px 16px;border-radius:14px;border:1px solid var(--bad);background:rgba(239,90,80,.2);color:#ffb0a9;font-weight:700;animation:bl 1s infinite;align-items:center;gap:10px}
+#alarm{display:none;margin-bottom:14px;box-shadow:0 0 28px rgba(239,90,80,.45);font-size:15px;padding:14px 16px;border-radius:14px;border:1px solid var(--bad);background:rgba(239,90,80,.2);color:#ffb0a9;font-weight:700;animation:bl 1s infinite;align-items:center;gap:10px}
+#alarm::before{content:"🚨";font-size:24px;animation:pu 1s infinite}@keyframes pu{50%{transform:scale(1.25)}}
 #alarm.on{display:flex}#alarm span{flex:1}#alarmX{background:none;border:0;color:#ffb0a9;font-size:18px}
 @keyframes bl{50%{background:rgba(239,90,80,.42)}}
 /* hero */
@@ -86,6 +87,7 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
 .sheet-top button{padding:9px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(212,175,106,.1);font-size:13px}
 @media print{body,#sheet{background:#fff!important}nav,header,.view,#install,#alarm,.sheet-top{display:none!important}#sheet{position:static;display:block!important;overflow:visible}body{padding:0}}
 .rp-g small.lbl{font-size:14px;font-weight:700;margin-top:2px}.lbl.ok,.lblw.ok{color:#52d6a2}.lbl.warn,.lblw.warn{color:#e8bb4c}.lbl.bad,.lblw.bad{color:#ef5a50}.lblw{display:block;font-size:12px;font-weight:600;text-align:right;margin-top:1px}
+.sel{width:100%;margin-top:8px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:var(--txt);font:inherit;font-size:13px}
 .badge{margin-bottom:12px;padding:8px 14px;border-radius:12px;font-size:12.5px;border:1px solid var(--line)}.badge.ok{color:var(--ok);border-color:rgba(82,214,162,.4);background:rgba(82,214,162,.07)}.badge.warn{color:var(--warn);border-color:rgba(232,187,76,.45);background:rgba(232,187,76,.06)}
 </style>
 </head>
@@ -129,7 +131,9 @@ nav button span{font-size:20px;line-height:1}nav button.on{color:var(--gold2);ba
     <h2>מעקב רציף (אופציונלי)</h2>
     <div class="sw" id="monSw"><span class="tg"></span><div><b>מעקב ברקע בזמן שהמסך דלוק</b><small>מתריע כשמזוהה חשד. הדפדפן מושהה כשהמסך כבוי.</small></div></div>
     <div id="monBox" style="display:none"><div class="mt" id="monTitle"></div><div id="monMeta"></div></div>
-    <button class="tgl" id="sndBtn"><span id="sndTxt">צליל + רטט: כבוי</span></button>
+    <button class="tgl" id="sndBtn"><span id="sndTxt">צליל + רטט: פעיל</span></button>
+    <select id="sndMode" class="sel" aria-label="צליל התראה"><option value="classic">צליל קלאסי (כמו ב-Sentinel)</option><option value="chime">צליל ג'אם (נעים)</option><option value="voice">הקראה בקול</option></select>
+    <button class="tgl" id="sndTest">▶ נסו את הצליל</button>
   </div>
 
   <div class="card">

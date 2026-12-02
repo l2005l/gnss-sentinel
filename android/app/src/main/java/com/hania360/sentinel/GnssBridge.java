@@ -19,6 +19,9 @@ import android.location.LocationManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.tts.TextToSpeech;
+import android.media.AudioAttributes;
+import android.net.Uri;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -28,6 +31,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -56,6 +60,9 @@ public class GnssBridge {
     private volatile long timeOffsetMs;
     private volatile boolean timeOffsetKnown;
     private int notifId = 2000;
+    private TextToSpeech tts;
+    private boolean ttsReady;
+    private String ttsPending;
 
     public GnssBridge(Activity activity, WebView web) {
         this.activity = activity;
@@ -211,6 +218,66 @@ public class GnssBridge {
                     .setContentIntent(pi).setAutoCancel(true).build();
             nm.notify(notifId++, n);
         } catch (Exception ignored) { }
+    }
+
+    /**
+     * Alert notification with the app's own sound, which also plays with the screen off.
+     * style: "classic" (the double beep of the first Sentinel app) or "chime" (soft jingle).
+     */
+    @JavascriptInterface
+    public void notifyStyled(String title, String text, String style) {
+        if (!trusted) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+            boolean chime = "chime".equals(style);
+            String channelId = chime ? "jam_alerts_chime" : "jam_alerts_classic";
+            int rawId = activity.getResources().getIdentifier(chime ? "jam_chime" : "jam_classic", "raw", activity.getPackageName());
+            NotificationManager nm = (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
+            NotificationChannel ch = new NotificationChannel(channelId, chime ? "התראות (צליל ג'אם)" : "התראות (צליל קלאסי)", NotificationManager.IMPORTANCE_HIGH);
+            if (rawId != 0) {
+                ch.setSound(Uri.parse("android.resource://" + activity.getPackageName() + "/" + rawId),
+                        new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            }
+            ch.enableVibration(true);
+            ch.setVibrationPattern(new long[]{0, 220, 120, 220, 120, 360});
+            nm.createNotificationChannel(ch);
+            Intent open = new Intent(activity, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pi = PendingIntent.getActivity(activity, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification n = new Notification.Builder(activity, channelId)
+                    .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                    .setContentTitle(title == null ? "" : title)
+                    .setContentText(text == null ? "" : text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text == null ? "" : text))
+                    .setContentIntent(pi).setAutoCancel(true).build();
+            nm.notify(notifId++, n);
+        } catch (Exception ignored) { }
+    }
+
+    /** Speaks a short text with the phone's text-to-speech (Hebrew when available). */
+    @JavascriptInterface
+    public void speak(String text) {
+        if (!trusted || text == null || text.isEmpty()) return;
+        activity.runOnUiThread(() -> {
+            if (tts == null) {
+                ttsPending = text;
+                tts = new TextToSpeech(activity.getApplicationContext(), status -> {
+                    if (status != TextToSpeech.SUCCESS) return;
+                    int r = tts.setLanguage(new Locale("he", "IL"));
+                    if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.getDefault());
+                    ttsReady = true;
+                    if (ttsPending != null) { tts.speak(ttsPending, TextToSpeech.QUEUE_FLUSH, null, "jam-speak"); ttsPending = null; }
+                });
+            } else if (ttsReady) {
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jam-speak");
+            } else {
+                ttsPending = text;
+            }
+        });
+    }
+
+    public void shutdown() {
+        if (tts != null) { tts.stop(); tts.shutdown(); tts = null; ttsReady = false; }
     }
 
     // --------------------------------------------------------------- receivers
