@@ -143,7 +143,13 @@
     const ev = LS.get("events", []);
     $("#evList").innerHTML = ev.length ? ev.slice(0, 30).map((e) => `<div class="row ev"><span class="pl ${e.level === "high" ? "bad" : "warn"}">${e.kind === "spoof" ? "הטעיה" : e.kind === "jam" ? "שיבוש" : "שניהם"}</span><span class="rt">${esc(e.title)}<small>${esc(e.reasons[0] || "")}</small></span><span class="rd">${fD(e.t)}</span></div>`).join("") : '<div class="empty">אין אירועי מעקב רציף.</div>';
   }
-  const dl = (name, text, type) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); };
+  function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("on"), 3200); }
+  // save/share a small file: in the Android app it opens the system share sheet (WhatsApp, Drive, mail...); in a browser it downloads
+  async function dl(name, text, type) {
+    if (Native.shareFile(name, type, text)) return;
+    if (Native.available) { try { await navigator.clipboard.writeText(text); toast("הקובץ הועתק ללוח (עדכנו את האפליקציה לשיתוף קובץ)"); } catch (e) { toast("עדכנו את האפליקציה כדי לשתף קבצים"); } return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
   $("#expCsv").onclick = () => {
     const q = (s) => '"' + String(s ?? "").replace(/"/g, '""') + '"', rows = [["time", "type", "level", "title", "jam", "spoof", "quality", "details"]];
     Reports.list().forEach((r) => rows.push([new Date(r.ts_end).toISOString(), "report", r.level, r.title, r.jam, r.spoof, r.quality.score, r.reasons.filter((x) => x.kind !== "info").map((x) => x.text).join(" | ")]));
@@ -239,9 +245,18 @@
   }
   function closeReport() { $("#sheet").classList.remove("on"); document.body.style.overflow = ""; }
   $("#sheetX").onclick = closeReport;
-  $("#sheetPrint").onclick = () => window.print();
-  $("#sheetJson").onclick = () => curReport && dl("gnss-report-" + curReport.id + ".json", JSON.stringify(curReport, null, 2), "application/json");
-  $("#sheetShare").onclick = async () => { if (!curReport) return; const t = `HaniaJam · ${curReport.title}\nשיבוש ${curReport.jam}% · הטעיה ${curReport.spoof}% · איכות ${curReport.quality.score}\n${curReport.summary}`; try { if (navigator.share) await navigator.share({ title: "דוח HaniaJam", text: t }); else { await navigator.clipboard.writeText(t); alert("הדוח הועתק"); } } catch (e) {} };
+  $("#sheetPrint").onclick = () => { if (!curReport) return; if (!Native.printPage("HaniaJam-" + curReport.id)) { if (Native.available) toast("עדכנו את האפליקציה להדפסה / שמירה כ-PDF"); else window.print(); } };
+  $("#sheetJson").onclick = () => curReport && dl("haniajam-report-" + curReport.id + ".json", JSON.stringify(curReport, null, 2), "application/json");
+  function shareTextOf(r) {
+    const top = r.reasons.filter((x) => x.kind !== "info").slice(0, 3).map((x) => "• " + x.text).join("\n");
+    return `HaniaJam · ${r.title}\n${fD(r.ts_end)}\nשיבוש ${r.jam}% · הטעיה ${r.spoof}% · ` + (r.quality.src === "cn0" ? `עוצמת אות ${f1(r.quality.cn0)} dB-Hz (${r.quality.label})` : `איכות קליטה ${r.quality.label}`) + (top ? "\n" + top : "") + "\nhttps://jam.hania360.com";
+  }
+  $("#sheetShare").onclick = async () => {
+    if (!curReport) return; const text = shareTextOf(curReport), title = "דוח HaniaJam";
+    if (Native.shareText(title, text)) return;
+    try { if (navigator.share) { await navigator.share({ title, text }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(text); toast(Native.available ? "הדוח הועתק. הדביקו אותו בוואטסאפ (עדכנו את האפליקציה לחלון שיתוף)" : "הדוח הועתק. הדביקו אותו באפליקציה שבחרתם"); } catch (e) { toast("לא ניתן לשתף"); }
+  };
 
   function paintBadge() {
     const b = $("#natBadge"); if (!Native.available) { b.style.display = "none"; return; }

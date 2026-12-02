@@ -6,6 +6,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -17,6 +18,8 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Build;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
@@ -29,6 +32,9 @@ import android.webkit.WebView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Locale;
@@ -252,6 +258,60 @@ public class GnssBridge {
                     .setContentIntent(pi).setAutoCancel(true).build();
             nm.notify(notifId++, n);
         } catch (Exception ignored) { }
+    }
+
+    /** Opens the system share sheet (WhatsApp, Telegram, mail, ...) with a text. */
+    @JavascriptInterface
+    public void shareText(String title, String text) {
+        if (!trusted) return;
+        activity.runOnUiThread(() -> {
+            try {
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain");
+                send.putExtra(Intent.EXTRA_SUBJECT, title == null ? "" : title);
+                send.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
+                activity.startActivity(Intent.createChooser(send, title == null ? "שיתוף" : title));
+            } catch (Exception ignored) { }
+        });
+    }
+
+    /** Shares a small text file (JSON/CSV) through the system share sheet. Returns "ok" or an error. */
+    @JavascriptInterface
+    public String shareFile(String name, String mime, String content) {
+        if (!trusted) return "forbidden";
+        try {
+            String safe = (name == null ? "file.txt" : name).replaceAll("[^A-Za-z0-9._-]", "_");
+            if (content == null || content.length() > 5_000_000) return "too-big";
+            File f = new File(ShareProvider.dir(activity), safe);
+            try (FileOutputStream out = new FileOutputStream(f)) { out.write(content.getBytes(StandardCharsets.UTF_8)); }
+            final Uri uri = Uri.parse("content://" + ShareProvider.authority(activity) + "/" + safe);
+            final String type = mime == null || mime.isEmpty() ? "application/octet-stream" : mime;
+            activity.runOnUiThread(() -> {
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND).setType(type);
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.putExtra(Intent.EXTRA_SUBJECT, safe);
+                    send.setClipData(ClipData.newRawUri(safe, uri));
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    activity.startActivity(Intent.createChooser(send, safe));
+                } catch (Exception ignored) { }
+            });
+            return "ok";
+        } catch (Exception e) {
+            return "error:" + e.getClass().getSimpleName();
+        }
+    }
+
+    /** Opens the system print dialog for the current page (print or "Save as PDF"). */
+    @JavascriptInterface
+    public void printPage(String jobName) {
+        if (!trusted) return;
+        activity.runOnUiThread(() -> {
+            try {
+                PrintManager pm = (PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
+                String name = jobName == null || jobName.isEmpty() ? "HaniaJam" : jobName;
+                pm.print(name, web.createPrintDocumentAdapter(name), new PrintAttributes.Builder().build());
+            } catch (Exception ignored) { }
+        });
     }
 
     /** Speaks a short text with the phone's text-to-speech (Hebrew when available). */

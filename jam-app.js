@@ -1,7 +1,7 @@
 /* HaniaJam - phone app logic: sensors, analysis (HaniaION-style scoring), deep check, reports. */
 (function () {
   "use strict";
-  const APP_VERSION = "1.2.2"; // bump together with version.json when releasing a web update
+  const APP_VERSION = "1.3.0"; // bump together with version.json when releasing a web update
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const LS = {
@@ -41,6 +41,10 @@
       if (typeof window.JamAndroid.notifyStyled === "function") this.call("notifyStyled", title, text, style || "classic");
       else this.call("notify", title, text);
     },
+    has(fn) { return this.available && typeof window.JamAndroid[fn] === "function"; },
+    shareText(title, text) { return this.has("shareText") ? (this.call("shareText", title, text), true) : false; },
+    shareFile(name, mime, content) { return this.has("shareFile") ? this.call("shareFile", name, mime, content) === "ok" : false; },
+    printPage(job) { return this.has("printPage") ? (this.call("printPage", job), true) : false; },
     speak(text) { if (this.available && typeof window.JamAndroid.speak === "function") this.call("speak", text); },
     keepAwake(on) { if (this.available) this.call("keepScreenOn", !!on); },
     watchService(on, text) { if (this.available) this.call("watchService", !!on, text || ""); },

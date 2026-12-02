@@ -106,6 +106,7 @@ public class MainActivity extends Activity {
 
         // File downloads (e.g. the APK link in the help tab) are handed to the system browser.
         web.setDownloadListener((url, userAgent, contentDisposition, mime, length) -> {
+            if (url == null || url.startsWith("blob:") || url.startsWith("data:")) return; // handled by the share bridge instead
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
         });
 
