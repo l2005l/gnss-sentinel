@@ -254,7 +254,13 @@
 
   /* ------------------------------------------------------------- updates */
   let pendingUpd = null, lastCheck = 0;
-  function paintVer(u) { const e = $("#verInfo"); if (e) e.textContent = "אתר " + APP_VERSION + (Native.available && u && u.cur ? " · אפליקציה " + u.cur.versionName + " (" + u.cur.versionCode + ")" : ""); }
+  function paintVer(u) {
+    const cur = (u && u.cur) || (Native.available ? Native.info : null);
+    const app = Native.available && cur && cur.versionName ? " · אפליקציה " + cur.versionName : "";
+    const t = $("#verTop"); if (t) t.textContent = "גרסה " + APP_VERSION + app;
+    const e = $("#verInfo"); if (e) e.textContent = "אתר " + APP_VERSION + (Native.available && cur && cur.versionName ? " · אפליקציה " + cur.versionName + (cur.versionCode ? " (" + cur.versionCode + ")" : "") : "");
+  }
+  paintVer(null);
   async function checkUpdates(force) {
     if (!force && Date.now() - lastCheck < 60000) return;
     lastCheck = Date.now();
