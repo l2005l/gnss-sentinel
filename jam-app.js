@@ -288,7 +288,10 @@
     if (el1.length >= 5 && bad1 >= Math.max(3, el1.length * 0.2)) { add("uniform", "spoof", 25, `עוצמת האות כמעט זהה בכל הלוויינים (סטיית תקן ${f1(med(el1.map((p) => p.std)), 1)} dB בלבד). אות אמיתי משתנה לפי גובה הלוויין, כאן נראה כאילו כולם מגיעים ממשדר אחד.`, (100 * bad1) / el1.length); row("spoof", "uniform", "אחידות עוצמות האותות", "fail", `סטיית תקן ${f1(med(el1.map((p) => p.std)), 1)} dB`); }
     else row("spoof", "uniform", "אחידות עוצמות האותות", el1.length >= 5 ? "pass" : "na", el1.length >= 5 ? `סטיית תקן חציונית ${f1(med(el1.map((p) => p.std)), 1)} dB` : "מעט לוויינים בשימוש");
     const el2 = per.filter((p) => p.un >= 8), bad2 = el2.filter((p) => pearson(p.el.map((x) => x[0]), p.el.map((x) => x[1])) < -0.15).length;
-    if (el2.length >= 5 && bad2 >= Math.max(3, el2.length * 0.2)) { add("elev", "spoof", 15, "לוויינים נמוכים באופק חזקים יותר מלוויינים גבוהים. בשמיים אמיתיים זה הפוך.", (100 * bad2) / el2.length); row("spoof", "elev", "קשר זווית גובה↔עוצמה", "fail", ""); }
+    if (el2.length >= 5 && bad2 >= Math.max(3, el2.length * 0.2)) {
+      if (cn0Med != null && cn0Med < 25) row("spoof", "elev", "קשר זווית גובה↔עוצמה", "warn", "לא חד-משמעי בתוך מבנה: האות נכנס דרך חלונות, ולכן לוויינים נמוכים יכולים להיות חזקים יותר. נקודות לא נוספו");
+      else { add("elev", "spoof", 15, "לוויינים נמוכים באופק חזקים יותר מלוויינים גבוהים. בשמיים אמיתיים זה הפוך.", (100 * bad2) / el2.length); row("spoof", "elev", "קשר זווית גובה↔עוצמה", "fail", ""); }
+    }
     else row("spoof", "elev", "קשר זווית גובה↔עוצמה", el2.length >= 5 ? "pass" : "na", el2.length >= 5 ? "תקין" : "מעט לוויינים בשימוש");
     const head = per.slice(0, Math.floor(n * 0.6)), tail = per.slice(-3);
     if (head.length && Math.max(...head.map((p) => p.other)) >= 4 && tail.length === 3 && tail.every((p) => p.other === 0 && p.gps >= 4)) { add("vanished", "spoof", 20, "Galileo, GLONASS ו-BeiDou נעלמו פתאום, ורק GPS נשאר. משדרי הטעיה משדרים בדרך כלל רק GPS.", 100); row("spoof", "vanished", "קבוצות לוויינים שנעלמות", "fail", ""); }
