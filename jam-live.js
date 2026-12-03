@@ -40,7 +40,9 @@
   }
   let baro0 = null;
   function kpiBaro(g) {
-    if (!g || g.baro == null) return "";
+    const inf = Native.info || Native.loadInfo();
+    if (g && g.baro == null) return kpi("לחץ אוויר", "—", inf && inf.baro === false ? "אין חיישן לחץ בטלפון" : inf && inf.baro === true ? "ממתין לקריאה…" : "דורש אפליקציה 1.4.1 ומעלה");
+    if (!g) return "";
     if (!baro0 || !Live.on) baro0 = g.baro;
     const d = -(g.baro - baro0) * 8.43;
     return kpi("לחץ אוויר", f1(g.baro) + " hPa", Live.on && Math.abs(d) >= 1 ? `${d > 0 ? "עלייה" : "ירידה"} של ${f1(Math.abs(d), 0)} מ׳ מתחילת הצפייה` : "ברומטר פעיל");
