@@ -8,8 +8,8 @@ android {
         applicationId 'com.hania360.haniajam'
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName '1.4.0'
+        versionCode 6
+        versionName '1.4.1'
         // The web app this shell loads. Change here to point at another host.
         buildConfigField 'String', 'START_URL', '"https://jam.hania360.com/?app=android"'
         buildConfigField 'String', 'ALLOWED_HOST', '"jam.hania360.com"'

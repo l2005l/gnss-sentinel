@@ -38,6 +38,13 @@
     if (!Native.available || Live.mode === "survey") return;
     if (Live.mode === "sky") renderSky(g); else renderList(g);
   }
+  let baro0 = null;
+  function kpiBaro(g) {
+    if (!g || g.baro == null) return "";
+    if (!baro0 || !Live.on) baro0 = g.baro;
+    const d = -(g.baro - baro0) * 8.43;
+    return kpi("לחץ אוויר", f1(g.baro) + " hPa", Live.on && Math.abs(d) >= 1 ? `${d > 0 ? "עלייה" : "ירידה"} של ${f1(Math.abs(d), 0)} מ׳ מתחילת הצפייה` : "ברומטר פעיל");
+  }
   function renderSky(g) {
     const sats = g ? g.sats : [], present = [...new Set(sats.map((s) => s.c))];
     const cons = {}; present.forEach((c) => (cons[c] = Live.cons[c] !== false));
@@ -53,7 +60,7 @@
       kpi("בשימוש / במעקב", `${used.length}/${live.length}`) + kpi("עוצמה ממוצעת", mean != null ? f1(mean) + " dB-Hz" : "—", mean != null ? w + (mean >= 18 && mean < 25 ? " · אולי בתוך מבנה" : "") : "", cls) +
       kpi("גיאומטריה (PDOP)", dop ? f1(dop.pdop) : "—", dop ? Sky.dopWord(dop.pdop) : "", dop ? (dop.pdop < 3 ? "ok" : dop.pdop < 5 ? "warn" : "bad") : "") +
       kpi("תדרים", Object.keys(bands).length ? Object.entries(bands).map(([b, n]) => b + "×" + n).join(" · ") : "—") + kpi("AGC", agc) +
-      kpi("שמיים צפויים", m ? m.pct + "%" : "—", m ? `${m.checked} בדיקות` : "אין נתוני מסלולים", m ? (m.pct >= 85 ? "ok" : "bad") : "") + kpi("Kp (סערה)", kp != null ? String(kp) : "—", kp != null && kp >= 5 ? "סערה גיאומגנטית" : kp != null ? "שקט" : "", kp != null && kp >= 5 ? "bad" : "ok");
+      kpi("שמיים צפויים", m ? m.pct + "%" : "—", m ? `${m.checked} בדיקות` : "אין נתוני מסלולים", m ? (m.pct >= 85 ? "ok" : "bad") : "") + kpiBaro(g) + kpi("Kp (סערה)", kp != null ? String(kp) : "—", kp != null && kp >= 5 ? "סערה גיאומגנטית" : kp != null ? "שקט" : "", kp != null && kp >= 5 ? "bad" : "ok");
   }
   function renderList(g) {
     const box = $("#satList");

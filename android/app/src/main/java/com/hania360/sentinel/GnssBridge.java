@@ -17,6 +17,10 @@ import android.location.GnssStatus;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.os.Build;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
@@ -94,6 +98,7 @@ public class GnssBridge {
             o.put("model", Build.MANUFACTURER + " " + Build.MODEL);
             o.put("permission", hasLocationPermission());
             o.put("agc_api", Build.VERSION.SDK_INT >= 33);
+            o.put("baro", baroSensor() != null);
             android.content.pm.PackageInfo pkg = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
             o.put("versionName", pkg.versionName);
             o.put("versionCode", Build.VERSION.SDK_INT >= 28 ? pkg.getLongVersionCode() : pkg.versionCode);
@@ -390,9 +395,24 @@ public class GnssBridge {
         @Override public void onGnssMeasurementsReceived(GnssMeasurementsEvent event) { readAgc(event); }
     };
 
+    // barometer (optional): used by the report to compare GPS altitude with real pressure changes
+    private volatile float lastBaro = Float.NaN;
+    private final SensorEventListener baroListener = new SensorEventListener() {
+        @Override public void onSensorChanged(SensorEvent e) { if (e.values.length > 0) lastBaro = e.values[0]; }
+        @Override public void onAccuracyChanged(Sensor s, int a) { }
+    };
+    private Sensor baroSensor() {
+        try { SensorManager sm = (SensorManager) activity.getSystemService(Context.SENSOR_SERVICE); return sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_PRESSURE); }
+        catch (Exception e) { return null; }
+    }
+
     @SuppressWarnings("deprecation")
     private void startInternal() {
         if (running) return;
+        try {
+            Sensor bs = baroSensor();
+            if (bs != null) ((SensorManager) activity.getSystemService(Context.SENSOR_SERVICE)).registerListener(baroListener, bs, SensorManager.SENSOR_DELAY_NORMAL, main);
+        } catch (Exception ignored) { }
         if (Build.VERSION.SDK_INT >= 30) {
             lm.registerGnssStatusCallback(activity.getMainExecutor(), statusCallback);
         } else {
@@ -415,6 +435,8 @@ public class GnssBridge {
 
     private void stopInternal() {
         if (!running) return;
+        try { ((SensorManager) activity.getSystemService(Context.SENSOR_SERVICE)).unregisterListener(baroListener); } catch (Exception ignored) { }
+        lastBaro = Float.NaN;
         try { lm.unregisterGnssStatusCallback(statusCallback); } catch (Exception ignored) { }
         try { lm.removeUpdates(gpsListener); } catch (Exception ignored) { }
         try { lm.removeUpdates(netListener); } catch (Exception ignored) { }
@@ -450,6 +472,7 @@ public class GnssBridge {
             if (n != null) root.put("net", loc(n));
             if (timeOffsetKnown) root.put("toff", timeOffsetMs);
             root.put("agc", new JSONArray(agcJson));
+            float bp = lastBaro; if (!Float.isNaN(bp)) root.put("baro", Math.round(bp * 100f) / 100f);
             String json = root.toString();
             synchronized (history) {
                 history.addLast(json);

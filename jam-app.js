@@ -1,7 +1,7 @@
 /* HaniaJam - phone app logic: sensors, analysis (HaniaION-style scoring), deep check, reports. */
 (function () {
   "use strict";
-  const APP_VERSION = "1.4.0"; // bump together with version.json when releasing a web update
+  const APP_VERSION = "1.4.1"; // bump together with version.json when releasing a web update
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const LS = {
@@ -421,12 +421,26 @@
       row("spoof", "dual", "השוואת L1 מול L5", "fail", `L5 ירד מ-${early5} ל-0`);
     } else row("spoof", "dual", "השוואת L1 מול L5", "pass", `L5: עד ${l5Max} לוויינים, יציב`);
 
+    // ---- barometer vs GPS altitude (a spoofer rarely fakes altitude consistently with real air pressure)
+    const baroS = (() => {
+      const B = G.filter((g) => g.baro != null && g.gps && g.gps.alt != null);
+      if (B.length < 8) { row("spoof", "baro", "גובה GPS מול ברומטר", "na", G.some((g) => g.baro != null) ? "מעט מדי מדידות" : "אין ברומטר במכשיר"); return null; }
+      const k = Math.max(2, Math.floor(B.length * 0.25)), m2 = (a) => med(a);
+      const p0 = m2(B.slice(0, k).map((g) => g.baro)), p1 = m2(B.slice(-k).map((g) => g.baro));
+      const bd = -(p1 - p0) * 8.43, gd = m2(B.slice(-k).map((g) => g.gps.alt)) - m2(B.slice(0, k).map((g) => g.gps.alt));
+      const out = { hpa: m2(B.map((g) => g.baro)), baro_delta: bd, gps_delta: gd, samples: B.length };
+      if (Math.abs(gd) >= 60 && Math.abs(bd) < 10) { add("baro", "spoof", 15, `הגובה לפי GPS השתנה ב-${Math.round(Math.abs(gd))} מ׳ אבל לחץ האוויר בטלפון כמעט לא זז (${f1(Math.abs(bd))} מ׳ שקול). בתנועה אמיתית השניים זזים יחד.`, 100); row("spoof", "baro", "גובה GPS מול ברומטר", "fail", `GPS ${Math.round(gd)} מ׳ · ברומטר ${f1(bd)} מ׳`); }
+      else row("spoof", "baro", "גובה GPS מול ברומטר", "pass", `GPS ${gd >= 0 ? "+" : ""}${Math.round(gd)} מ׳ · ברומטר ${bd >= 0 ? "+" : ""}${f1(bd)} מ׳`);
+      if (Math.abs(bd) >= 6) reasons_info(`לחץ האוויר מראה ${bd > 0 ? "עלייה" : "ירידה"} של כ-${Math.round(Math.abs(bd))} מ׳ (כמה קומות) במהלך הבדיקה. שינוי כזה מסביר ירידה בעוצמת האות.`);
+      return out;
+    })();
+
     // ---- statistics for the report
     const last = G[n - 1], cons = {};
     G.forEach((g) => { const by = {}; g.sats.forEach((x) => { (by[x.c] = by[x.c] || []).push(x.cn0); }); Object.entries(by).forEach(([c, v]) => { const live = v.filter((y) => y > 0); (cons[c] = cons[c] || []).push([live.length, live.length ? mean(live) : null]); }); });
     const bands = {}; last.sats.forEach((x) => { if (x.cn0 > 0 && x.f) { const b = x.f > 1500 ? "L1" : x.f > 1200 ? "L2" : "L5"; bands[b] = (bands[b] || 0) + 1; } });
     return {
-      expected: expStats, dop: dopS, sectors: sec, place, l5: l5S, samples: n, vis: med(per.map((p) => p.vis)), used: med(per.map((p) => p.usedN)), cn0_med: cn0Med, cn0_min: Math.min(...means), cn0_max: Math.max(...means), base, bands,
+      expected: expStats, baro: baroS, dop: dopS, sectors: sec, place, l5: l5S, samples: n, vis: med(per.map((p) => p.vis)), used: med(per.map((p) => p.usedN)), cn0_med: cn0Med, cn0_min: Math.min(...means), cn0_max: Math.max(...means), base, bands,
       std_med: med(per.map((p) => p.std).filter((x) => x != null)), agc: agcSummary, agc_info: keys.length ? (keys.every((k) => sd(ser[k]) < 0.05) ? "constant" : "ok") : "none",
       constellations: Object.entries(cons).map(([c, v]) => ({ name: c, tracked: mean(v.map((x) => x[0])), cn0: mean(v.map((x) => x[1]).filter((x) => x != null)) })).sort((a, b) => b.tracked - a.tracked),
       sky: last.sats.map((x) => ({ c: x.c, id: x.id, cn0: x.cn0, el: x.el, az: x.az, u: x.u })),

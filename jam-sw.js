@@ -1,4 +1,4 @@
-const C = 'haniajam-v6', FILES = ['./index.html', './jam.webmanifest', './jam-icon-192.png', './jam-icon-512.png', './jam-report.css', './jam-app.js', './jam-ui.js', './jam-live.js', './jam-sky.js', './vendor/satellite.min.js'];
+const C = 'haniajam-v7', FILES = ['./index.html', './jam.webmanifest', './jam-icon-192.png', './jam-icon-512.png', './jam-report.css', './jam-app.js', './jam-ui.js', './jam-live.js', './jam-sky.js', './vendor/satellite.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
