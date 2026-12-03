@@ -47,6 +47,8 @@ def parse_tle(text):
 def parse_kp(text):
     rows = json.loads(text)
     last = rows[-1]
+    if isinstance(last, dict):  # newer NOAA format: [{"time_tag": ..., "Kp": ...}]
+        return {"time": last.get("time_tag") or last.get("time"), "kp": float(last.get("Kp", last.get("kp")))}
     return {"time": last[0], "kp": float(last[1])}
 
 
