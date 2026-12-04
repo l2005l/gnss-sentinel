@@ -41,6 +41,7 @@
   let baro0 = null;
   function kpiBaro(g) {
     const inf = Native.info || Native.loadInfo();
+    if (inf && inf.baro === false) return ""; // no pressure sensor on this phone: nothing to show
     if (g && g.baro == null) return kpi("לחץ אוויר", "—", inf && inf.baro === false ? "אין חיישן לחץ בטלפון" : inf && inf.baro === true ? "ממתין לקריאה…" : "דורש אפליקציה 1.4.1 ומעלה");
     if (!g) return "";
     if (!baro0 || !Live.on) baro0 = g.baro;
