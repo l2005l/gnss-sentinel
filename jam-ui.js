@@ -280,7 +280,7 @@
     const b = $("#natBadge"); if (!Native.available) { b.style.display = "none"; return; }
     const info = Native.info || Native.loadInfo(), ok = info && info.permission;
     b.style.display = ""; b.className = "badge " + (ok ? "ok" : "warn");
-    b.textContent = ok ? "📡 מצב אפליקציה · נתוני לוויינים ו-AGC פעילים · ברומטר: " + (info.baro === true ? "קיים" : info.baro === false ? "אין בטלפון" : "לא ידוע (עדכנו אפליקציה)") : "📡 מצב אפליקציה · אשרו הרשאת מיקום מדויק כדי לקבל נתוני לוויינים";
+    b.textContent = ok ? "📡 מצב אפליקציה · נתוני לוויינים ו-AGC פעילים" + (info.baro === true ? " · ברומטר פעיל" : "") : "📡 מצב אפליקציה · אשרו הרשאת מיקום מדויק כדי לקבל נתוני לוויינים";
   }
   Sens.on((t) => { if (t === "perm") paintBadge(); });
   paintBadge();
